@@ -1,3 +1,4 @@
+import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
@@ -364,7 +365,7 @@ export default function PrinterBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
-  const readOnly = !!state?.readOnly;
+  const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const verificationBidId = id || state?.bid?.id || state?.id || state?.bid_id || "unknown";
   const verificationStorageKey = `printer_bid_verified_fields_${verificationBidId}`;
 
@@ -696,7 +697,7 @@ export default function PrinterBidDetailView() {
           </button>
           <h5 className="text-xl font-bold text-gray-800">
             {readOnly
-              ? "✅ View Reviewed Printer Bid"
+              ? (isBidSearchPreview() ? "View Printer Bid" : "✅ View Reviewed Printer Bid")
               : isReAnalyze
               ? "⚠️ Re-Analyze Printer Bid"
               : "⏳ Review & Accept Printer Bid"}

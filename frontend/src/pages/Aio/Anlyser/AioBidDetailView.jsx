@@ -1,3 +1,4 @@
+import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
 import GemUploadButton from "../../../components/analyser/GemUploadButton";
@@ -282,7 +283,7 @@ export default function AioBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
-  const readOnly = state?.readOnly || false;
+  const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
 
   const [form, setForm] = useState(null);
@@ -723,7 +724,7 @@ export default function AioBidDetailView() {
         <div className="flex items-center gap-4">
           <HeaderBackButton />
           <h5 className="text-xl font-bold text-gray-800">
-            {readOnly ? "✅ View Reviewed AIO Bid" : isReAnalyze ? "⚠️ Re-Analyze AIO Bid" : "⏳ Review & Accept AIO Bid"}
+            {readOnly ? (isBidSearchPreview() ? "View AIO Bid" : "✅ View Reviewed AIO Bid") : isReAnalyze ? "⚠️ Re-Analyze AIO Bid" : "⏳ Review & Accept AIO Bid"}
           </h5>
         </div>
         {isReAnalyze && (

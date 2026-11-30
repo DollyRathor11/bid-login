@@ -1,4 +1,4 @@
-import { fetchApprovalBids } from "../../../utils/approvalDashboardLinks";
+import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { priceInputValue } from "../../../utils/price";
@@ -240,6 +240,8 @@ export default function PrinterBidApproval() {
   const [selected, setSelected] = useState(null);
   // An approved bid opened from the Approved tab can be edited and saved again;
   // the analyser's Approved section reads the same bid, so it shows the update.
+  const fromBidSearch = isBidSearchPreview();
+  const searchPreview = fromBidSearch && !selected?.can_admin_review;
   const isApprovedBid = selected?.status === "approved" || selected?.review_status === "approved";
   const [form, setForm] = useState({});
   const [adminNote, setAdminNote] = useState("");
@@ -287,6 +289,10 @@ export default function PrinterBidApproval() {
   ), [bids]);
 
   const closeModal = () => {
+    if (fromBidSearch) {
+      returnToCombinedList(bidSearchReturnPath(), { replace: true });
+      return;
+    }
     const sourceParams = new URLSearchParams(window.location.search);
     if (sourceParams.get("from") === "all-bids") {
       const status = sourceParams.get("status") || "pending";
@@ -314,6 +320,7 @@ export default function PrinterBidApproval() {
 
   // note: the admin note to save; Reject Bid passes the popup's reason.
   const handleAction = async (status, note = adminNote) => {
+    if (searchPreview) return;
     const localContent = String(form.local_content ?? "").trim();
     if (status === "approved" && (localContent === "" || Number(localContent) < 0 || Number(localContent) > 100)) {
       const validationMessage = "Please enter a valid Local Content percentage between 0 and 100 before approving the bid.";
@@ -464,7 +471,7 @@ export default function PrinterBidApproval() {
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-4">
-          <div className="bunch-product-review-modal max-h-[calc(100vh-2rem)] w-full max-w-7xl overflow-y-auto rounded-xl bg-white shadow-2xl">
+          <div ref={searchPreview ? setBidPreviewReadOnly : undefined} className="bunch-product-review-modal max-h-[calc(100vh-2rem)] w-full max-w-7xl overflow-y-auto rounded-xl bg-white shadow-2xl">
             <div className="flex items-center justify-between rounded-t-xl border-b bg-gray-50 px-6 py-4">
               <div className="flex items-center gap-4">
                 <button type="button" onClick={closeModal} className="flex items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-600 shadow-sm transition-all hover:border-slate-800 hover:bg-slate-800 hover:text-white">
@@ -514,8 +521,8 @@ export default function PrinterBidApproval() {
               </div>
             </div>
             <div className="flex flex-wrap gap-3 border-t px-6 py-5">
-              {selected.status !== "approved" && selected.status !== "bid_rejected" && <><button type="button" disabled={submitting} onClick={() => handleAction("approved")} className="rounded bg-emerald-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">{submitting ? "Saving..." : "Approve Bid"}</button><button type="button" disabled={submitting} onClick={() => handleAction("re-analyze")} className="rounded bg-rose-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">Send to Re-Analyze</button>{selected.review_status === "reviewed" && <button type="button" disabled={submitting} onClick={() => setRejectOpen(true)} className="rounded bg-red-900 px-8 py-2.5 text-sm font-semibold text-white hover:bg-red-950 disabled:opacity-60">Reject Bid</button>}</>}
-              {isApprovedBid && <button type="button" disabled={submitting} onClick={() => handleAction("approved")} className="rounded bg-blue-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">{submitting ? "Updating..." : "Update Approved Bid"}</button>}
+              {!searchPreview && selected.status !== "approved" && selected.status !== "bid_rejected" && <><button type="button" disabled={submitting} onClick={() => handleAction("approved")} className="rounded bg-emerald-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60">{submitting ? "Saving..." : "Approve Bid"}</button><button type="button" disabled={submitting} onClick={() => handleAction("re-analyze")} className="rounded bg-rose-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-60">Send to Re-Analyze</button>{selected.review_status === "reviewed" && <button type="button" disabled={submitting} onClick={() => setRejectOpen(true)} className="rounded bg-red-900 px-8 py-2.5 text-sm font-semibold text-white hover:bg-red-950 disabled:opacity-60">Reject Bid</button>}</>}
+              {!searchPreview && isApprovedBid && <button type="button" disabled={submitting} onClick={() => handleAction("approved")} className="rounded bg-blue-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-60">{submitting ? "Updating..." : "Update Approved Bid"}</button>}
               <button type="button" onClick={closeModal} className="rounded bg-gray-200 px-8 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-300">Cancel</button>
             </div>
           </div>

@@ -100,49 +100,24 @@ const ADMIN_DASHBOARD_API_MAP = {
 const PIE_COLORS = ["#f59e0b", "#10b981", "#ef4444", "#7f1d1d"];
 
 const fetchDashboard = async (product, endpoint, params = "", options = {}) => {
-  const keys = product === "all" ? Object.keys(ADMIN_DASHBOARD_API_MAP) : [product];
-  const data = await Promise.all(keys.map(async key => {
-    if (endpoint === "daily") {
-      const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
-      const response = await fetch(`${API_BASE}/dashboard/daily-activity/?product=${key}&${params}`, { ...options, headers: { Authorization: `Bearer ${token}` } });
-      if (!response.ok) throw new Error("Unable to load daily activity");
-      return response.json();
-    }
-    if (key === "bunch") {
-      const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
-      const response = await fetch(`${ADMIN_API}/dashboard/bunch/?${params}`, {
-        ...options, headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) throw new Error("Unable to load bunch bid dashboard");
-      return (await response.json())[endpoint];
-    }
-    const personView = ["stats", "monthly", "daily"].includes(endpoint) && (new URLSearchParams(params).get("user") || new URLSearchParams(params).get("analyser"));
-    const url = personView ? `${ADMIN_API}/dashboard/${key}/person/${endpoint}/` : endpoint === "participants"
-      ? `${ADMIN_API}/dashboard/${key}/participants/`
-      : ADMIN_DASHBOARD_API_MAP[key][endpoint];
-    const response = await fetch(`${url}?${params}`, options);
-    if (!response.ok) throw new Error(`Unable to load ${key} dashboard`);
-    return response.json();
-  }));
-  if (product !== "all") return data[0];
-  if (endpoint === "years") return [...new Set(data.flat())].sort((a, b) => b - a);
-  if (endpoint === "participants") return {
-    users: [...new Set(data.flatMap(item => item.users || []))].sort(),
-    analysers: [...new Set(data.flatMap(item => item.analysers || []))].sort(),
-  };
-  if (endpoint === "stats") return data.reduce((sum, item) => {
-    for (const key of ["total", "pending", "approved", "reAnalyze", "rejected"]) sum[key] += Number(item[key] || 0);
-    return sum;
-  }, { total: 0, pending: 0, approved: 0, reAnalyze: 0, rejected: 0 });
-  const rows = new Map();
-  for (const item of data.flat()) {
-    const key = endpoint === "monthly" ? item.monthNumber : item.date;
-    if (!rows.has(key)) rows.set(key, { ...item, total: 0, pending: 0, approved: 0, reAnalyze: 0, rejected: 0 });
-    const row = rows.get(key);
-    for (const field of ["total", "pending", "approved", "reAnalyze", "rejected"]) row[field] += Number(item[field] || 0);
+  const query = new URLSearchParams(params);
+  if (product === "all" || product === "bunch") {
+    if (product === "all") query.set("scope", "all");
+    const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+    const response = await fetch(`${ADMIN_API}/dashboard/bunch/?${query}`, {
+      ...options, headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok) throw new Error("Unable to load the bid dashboard");
+    return (await response.json())[endpoint];
   }
-  return [...rows.values()].sort((a, b) => endpoint === "monthly"
-    ? a.monthNumber - b.monthNumber : a.date.localeCompare(b.date));
+
+  const personView = ["stats", "monthly"].includes(endpoint) && (query.get("user") || query.get("analyser"));
+  const url = personView ? `${ADMIN_API}/dashboard/${product}/person/${endpoint}/` : endpoint === "participants"
+    ? `${ADMIN_API}/dashboard/${product}/participants/`
+    : ADMIN_DASHBOARD_API_MAP[product][endpoint];
+  const response = await fetch(`${url}?${query}`, options);
+  if (!response.ok) throw new Error(`Unable to load ${product} dashboard`);
+  return response.json();
 };
 
 const normalizeMonthlyData = (data = []) =>
@@ -151,6 +126,7 @@ const normalizeMonthlyData = (data = []) =>
     pending:  Number(item.pending  ?? 0),
     approved: Number(item.approved ?? 0),
     rejected: Number(item.rejected ?? item.reAnalyze ?? 0),
+    reAnalyze: Number(item.reAnalyze ?? 0),
     total:    Number(item.total    ?? 0),
   }));
 
@@ -194,14 +170,16 @@ const MetricCard = ({ icon, num, label, gradient, iconBg, loading = false, onCli
 
 const AdminHome = () => {
   const navigate = useNavigate();
-  const [selectedProduct, setSelectedProduct] = useState(BID_PRODUCTS.find(product => product.key === "desktop"));
+  const { state } = useLocation();
+  const bunchFilters = state?.bunchFilters;
+  const [selectedProduct, setSelectedProduct] = useState(BID_PRODUCTS.find(product => product.key === (bunchFilters ? "bunch" : "all")));
   const [dropOpen, setDropOpen] = useState(false);
   const productDropdownRef = useRef(null);
   
     const [analysers, setAnalysers] = useState([]);
-  const [selectedAnalyser, setSelectedAnalyser] = useState(null);
+  const [selectedAnalyser, setSelectedAnalyser] = useState(bunchFilters?.analyser || null);
   const [bidUsers, setBidUsers] = useState([]);
-  const [selectedUser, setSelectedUser] = useState("");
+  const [selectedUser, setSelectedUser] = useState(bunchFilters?.user || "");
   const activity = useDailyActivity(selectedProduct.key, selectedUser, selectedAnalyser);
   const [analyserDropOpen, setAnalyserDropOpen] = useState(false);
   const analyserDropdownRef = useRef(null);
@@ -476,7 +454,7 @@ const AdminHome = () => {
 
       {}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <MetricCard icon={<FaFileInvoiceDollar className="text-blue-600" />} num={stats.totalBids} label="Total Bids" gradient="bg-gradient-to-br from-blue-500 to-blue-600" iconBg="bg-blue-100" loading={statsLoading} />
+        <MetricCard onClick={["all", "bunch"].includes(selectedProduct.key) ? () => openDashboardBids("all") : undefined} icon={<FaFileInvoiceDollar className="text-blue-600" />} num={stats.totalBids} label="Total Bids" gradient="bg-gradient-to-br from-blue-500 to-blue-600" iconBg="bg-blue-100" loading={statsLoading} />
 
         <MetricCard onClick={() => openDashboardBids("pending")} icon={<FaHourglassHalf className="text-amber-500" />} num={stats.pending} label={selectedUser || selectedAnalyser ? "Pending Bids" : "Pending Review"} gradient="bg-gradient-to-br from-amber-400 to-amber-500" iconBg="bg-amber-100" loading={statsLoading} />
         <MetricCard onClick={() => openDashboardBids("approved")} icon={<FaThumbsUp className="text-emerald-600" />} num={stats.approved} label="Approved Bids" gradient="bg-gradient-to-br from-emerald-500 to-emerald-600" iconBg="bg-emerald-100" loading={statsLoading} />
@@ -541,7 +519,8 @@ const AdminHome = () => {
             <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: 10, fontSize: "11px", fontWeight: "bold" }} />
             <Bar dataKey="pending" name="Pending Review" fill="#f59e0b" radius={[6, 6, 0, 0]} />
             <Bar dataKey="approved" name="Approved" fill="#10b981" radius={[6, 6, 0, 0]} />
-            <Bar dataKey="rejected" name="Re-Analyze" fill="#ef4444" radius={[6, 6, 0, 0]} />
+            {["all", "bunch"].includes(selectedProduct.key) && <Bar dataKey="reAnalyze" name="Re-Analyze" fill="#ef4444" radius={[6, 6, 0, 0]} />}
+            <Bar dataKey="rejected" name={["all", "bunch"].includes(selectedProduct.key) ? "Rejected" : "Re-Analyze"} fill={["all", "bunch"].includes(selectedProduct.key) ? "#7f1d1d" : "#ef4444"} radius={[6, 6, 0, 0]} />
           </BarChart>
         </ResponsiveContainer>
       </div>

@@ -6,6 +6,47 @@ import { upsRequest } from "../Ups/upsApi";
 
 const PRODUCTS = { desktop: "Desktop", aio: "AIO", workstation: "Workstation", printer: "Printer", multifunction_printer: "Multifunction Printer", toner: "Toner", ups: "UPS" };
 
+function ProductLink({ item }) {
+  const [saved, setSaved] = useState(item.product_link || "");
+  const [url, setUrl] = useState(item.product_link || "");
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function save(event) {
+    event.preventDefault();
+    setSaving(true);
+    setMessage("");
+    setError("");
+    try {
+      const result = await upsRequest(`bunch-bids/${item.product}/${item.id}/product-link/`, {
+        method: "PUT", body: JSON.stringify({ url }),
+      });
+      setSaved(result.url);
+      setUrl(result.url);
+      setMessage(result.url ? "Link saved" : "Link removed");
+    } catch (err) { setError(err.message); }
+    finally { setSaving(false); }
+  }
+
+  return <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-sm">
+    {item.can_edit_product_link ? <form onSubmit={save} className="flex w-full max-w-2xl flex-wrap items-center gap-2">
+      <label htmlFor="bunch-product-link" className="text-sm font-semibold text-slate-700">Product Link</label>
+      <input id="bunch-product-link" type="url" maxLength={2000} value={url} placeholder="https://..."
+        onChange={event => { setUrl(event.target.value); setMessage(""); setError(""); }}
+        className="min-w-40 flex-1 rounded-md border border-slate-300 px-3 py-1.5" disabled={saving} />
+      <button type="submit" disabled={saving || url.trim() === saved} className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">
+        {saving ? "Saving..." : "Save Link"}
+      </button>
+      {message && <span role="status" className="text-xs text-green-700">{message}</span>}
+      {error && <span role="alert" className="text-xs text-red-700">{error}</span>}
+    </form> : <span className="font-semibold text-slate-700">Product Link</span>}
+    {saved ? <a href={saved} target="_blank" rel="noopener noreferrer" title={saved}
+      className="font-semibold text-blue-700 underline">Open Product Link</a>
+      : !item.can_edit_product_link && <span className="text-slate-500">No link added</span>}
+  </div>;
+}
+
 export default function BunchReviewHeader() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -24,6 +65,7 @@ export default function BunchReviewHeader() {
       if (!["dashboard", "user", "analyser"].includes(key)) query.delete(key);
     }
     query.set("bid_no", bidNo);
+    query.set("product_links", "1");
     upsRequest(`bunch-bids/?${query}`, { signal: controller.signal })
       .then(data => {
         if (controller.signal.aborted) return;
@@ -53,6 +95,8 @@ export default function BunchReviewHeader() {
 
   if (!context) return null;
   const loading = result.key !== requestKey;
+  const activeItem = loading ? null : result.items.find(item => item.product === context.product && String(item.id) === String(context.id));
+  const isDocuments = location.pathname === "/analyser-document" || /\/documents?\/?$/.test(location.pathname);
   return <section ref={headerRef} aria-label="Bunch bid product review" className={`sticky top-0 border-b border-slate-200 bg-white px-4 py-3 shadow-sm sm:px-6 ${isAdmin ? "z-[70]" : "z-40"}`}>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-3"><div><span className="mr-2 text-xs text-slate-500">Bunch Bid</span><strong className="break-words text-sm text-blue-700">{bidNo}</strong></div>
       <button type="button" onClick={() => navigate(context.returnTo || (isAdmin ? "/admin-dashboard/bunch-bid-approval" : "/analyser-dashboard/bunch"))} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">← Back</button>
@@ -76,5 +120,6 @@ export default function BunchReviewHeader() {
         </button>;
       })}
     </div>}
+    {activeItem && !isDocuments && <ProductLink key={`${activeItem.product}-${activeItem.id}`} item={activeItem} />}
   </section>;
 }

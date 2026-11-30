@@ -43,9 +43,9 @@ from .views.Printer import (
     generate_printer_certificates,
 )
 from .views import ProductDashboard as product_dashboard
-from .views.AdminBidSearch import admin_bid_search
+from .views.AdminBidSearch import admin_bid_search, admin_bid_search_detail
 from .views import Ups
-from .views.BunchBids import admin_bunch_dashboard, approved_bunch_price_paper, bunch_bids, delete_approved_bunch_bids
+from .views.BunchBids import admin_bunch_dashboard, approved_bunch_price_paper, bunch_bids, delete_approved_bunch_bids, save_bunch_product_link
 from .views.UpsDocuments import generate_ups_document
 from .views.UserDashboard import user_dashboard
 from .views.DailyActivity import daily_activity
@@ -316,6 +316,7 @@ urlpatterns = [
     path("admin/dashboard/<str:product>/participants/", product_dashboard.admin_dashboard_participants),
     path("admin/dashboard/post-bid-summary/", product_dashboard.admin_post_bid_summary),
     path("admin/dashboard/bid-search/", admin_bid_search),
+    path("admin/dashboard/bid-search/<str:product>/<int:bid_id>/", admin_bid_search_detail),
     path("ups-bids/schema/", Ups.ups_schema),
     path("ups-bids/create/", Ups.save_ups),
     path("ups-bids/<int:bid_id>/", Ups.ups_detail),
@@ -326,6 +327,7 @@ urlpatterns = [
     path("ups-bids/<int:bid_id>/delete-approved/", Ups.delete_approved_ups),
     path("ups-bids/bulk-delete-approved/", Ups.delete_approved_ups),
     path("bunch-bids/", bunch_bids),
+    path("bunch-bids/<str:product>/<int:bid_id>/product-link/", save_bunch_product_link),
     path("bunch-bids/delete-approved/", delete_approved_bunch_bids),
     path("bunch-bids/approved-price-paper/", approved_bunch_price_paper),
     path("admin/dashboard/bunch/", admin_bunch_dashboard),

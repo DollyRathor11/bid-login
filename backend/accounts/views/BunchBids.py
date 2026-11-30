@@ -6,6 +6,8 @@ from textwrap import wrap
 
 import fitz
 from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.core.validators import URLValidator
 from django.db import transaction
 from django.http import HttpResponse, JsonResponse
 from django.utils import timezone
@@ -14,10 +16,48 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from ..dashboard_metrics import PRODUCTS, dashboard_status
 from ..bunch_membership import eligible_groups, normalized_number
-from ..models import UpsBid
+from ..models import BunchProductLink, UpsBid
 from .Gem import _require_role
 from .ProductDashboard import _model
 from .Ups import serialize_ups
+
+
+@csrf_exempt
+@require_http_methods(["PUT"])
+def save_bunch_product_link(request, product, bid_id):
+    actor, error = _require_role(request, {"analyser"})
+    if error:
+        return error
+    if product not in (*PRODUCTS, "ups"):
+        return JsonResponse({"error": "Unknown product."}, status=404)
+    try:
+        data = json.loads(request.body)
+        url = data.get("url") if isinstance(data, dict) else None
+        if not isinstance(url, str) or len(url.strip()) > 2000:
+            raise ValueError
+        url = url.strip()
+        if url:
+            URLValidator(schemes=["http", "https"])(url)
+    except (TypeError, ValueError, ValidationError):
+        return JsonResponse({"error": "Enter a valid HTTP or HTTPS product link."}, status=400)
+
+    with transaction.atomic():
+        model = UpsBid if product == "ups" else _model(product)
+        bid = model.objects.select_for_update().filter(pk=bid_id).first()
+        if not bid or not normalized_number(bid.bid_no):
+            return JsonResponse({"error": "Bunch bid product not found."}, status=404)
+        if bid.analyser_username and bid.analyser_username != actor.username:
+            return JsonResponse({"error": "This bid is assigned to another analyser."}, status=403)
+        groups = bunch_groups(request, actor, exact=bid.bid_no.strip())
+        item = next((item for group in groups for item in group["items"]
+                     if item["product"] == product and item["id"] == bid_id), None)
+        if not item or item["status"] not in ("pending", "re-analyze"):
+            return JsonResponse({"error": "This bunch bid product is not pending analysis."}, status=409)
+        if url:
+            BunchProductLink.objects.update_or_create(product=product, bid_id=bid_id, defaults={"url": url})
+        else:
+            BunchProductLink.objects.filter(product=product, bid_id=bid_id).delete()
+    return JsonResponse({"url": url})
 
 
 @csrf_exempt
@@ -143,21 +183,29 @@ def bunch_dashboard_status(group):
     return "reAnalyze" if group["status"] == "re-analyze" else group["status"]
 
 
-def bunch_dashboard_summary(request, actor, year):
+def bunch_metric_statuses(group, role):
+    if role == "admin":
+        return {"reAnalyze" if item["status"] == "re-analyze" else item["status"] for item in group["items"]}
+    return {bunch_dashboard_status(group)}
+
+
+def bunch_dashboard_summary(request, actor, year, include_individual=False):
     stats = dict.fromkeys(("total", "pending", "approved", "reAnalyze", "rejected"), 0)
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
     monthly = [{"month": month, "monthNumber": i, **stats} for i, month in enumerate(months, 1)]
     years = {timezone.localdate().year, year}
     users, analysers = set(), set()
-    for group in bunch_groups(request, actor, dashboard=True):
-        label = bunch_dashboard_status(group)
+    for group in bunch_groups(request, actor, dashboard=True, include_individual=include_individual):
         stats["total"] += 1
-        stats[label] += 1
+        labels = bunch_metric_statuses(group, actor.role)
+        for label in labels:
+            stats[label] += 1
         created = timezone.localtime(group["created_at"])
         years.add(created.year)
         if created.year == year:
             monthly[created.month - 1]["total"] += 1
-            monthly[created.month - 1][label] += 1
+            for label in labels:
+                monthly[created.month - 1][label] += 1
         for item in group["items"]:
             if item["user"]:
                 users.add(item["user"])
@@ -174,16 +222,26 @@ def admin_bunch_dashboard(request):
     actor, error = _require_role(request, {"admin"})
     if error:
         return error
+    include_individual = request.GET.get("scope") == "all"
+    if include_individual and request.GET.get("rows") == "1":
+        status = request.GET.get("status", "all")
+        label = "reAnalyze" if status == "re-analyze" else status
+        if label not in ("all", "pending", "approved", "reAnalyze", "rejected"):
+            return JsonResponse({"error": "Invalid status."}, status=400)
+        groups = bunch_groups(request, actor, dashboard=True, include_individual=True)
+        groups.sort(key=lambda group: group["updated_at"], reverse=True)
+        return JsonResponse({"results": [group for group in groups
+                            if label == "all" or label in bunch_metric_statuses(group, actor.role)]})
     try:
         year = int(request.GET.get("year") or timezone.localdate().year)
         if not 1 <= year <= 9999:
             raise ValueError
     except (TypeError, ValueError):
         return JsonResponse({"error": "Invalid year"}, status=400)
-    return JsonResponse(bunch_dashboard_summary(request, actor, year))
+    return JsonResponse(bunch_dashboard_summary(request, actor, year, include_individual))
 
 
-def bunch_groups(request, actor, search="", exact="", dashboard=False):
+def bunch_groups(request, actor, search="", exact="", dashboard=False, include_individual=False):
     rows = []
     for product in PRODUCTS:
         queryset = _model(product).objects.exclude(status="draft").select_related("user")
@@ -214,7 +272,8 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False):
         if exact and normalized_number(bid.bid_no) != normalized_number(exact):
             continue
         row = serialize_ups(bid, request)
-        row["status"] = {"complete": "pending", "analyzed": "pending", "bid_rejected": "rejected"}.get(bid.status, bid.status)
+        label = dashboard_status(bid)
+        row["status"] = "re-analyze" if label == "reAnalyze" else label
         row["workflow_status"] = bid.status
         if actor.role == "analyser" and bid.status == "approved":
             row["can_delete"] = bid.analyser_username == actor.username
@@ -222,6 +281,10 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False):
         row["can_review"] = bid.status in ("analyzed", "approved", "re-analyze", "bid_rejected")
         rows.append(row)
     groups = eligible_groups(rows)
+    if include_individual:
+        bunch_numbers = set(groups)
+        groups.update({(row["product"], row["id"]): [row] for row in rows
+                       if normalized_number(row["bid_no"]) not in bunch_numbers})
     if actor.role == "admin":
         # Establish bunch membership before hiding products still with the
         # analyser. A single submitted member must remain a bunch bid.
@@ -246,9 +309,10 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False):
             groups = {key: matching for key, entries in groups.items()
                       if (matching := [row for row in entries if row[field] == username])}
     return [{"bid_no": entries[0]["bid_no"].strip(), "products": sorted({r.get("product_kind", r["product"]) for r in entries}),
+                "is_bunch": isinstance(key, str),
                 "status": bunch_status(entries), "updated_at": max(r["updated_at"] for r in entries),
                 "created_at": min(r["created_at"] for r in entries), "items": entries}
-               for entries in groups.values()]
+               for key, entries in groups.items()]
 
 
 @require_GET
@@ -264,7 +328,7 @@ def bunch_bids(request):
     status = request.GET.get("status", "all")
     if status not in ("all", "pending", "approved", "re-analyze", "rejected"):
         return JsonResponse({"error": "Invalid status."}, status=400)
-    if status != "all" and dashboard:
+    if status != "all" and dashboard and actor.role != "admin":
         results = [group for group in results if group["status"] == status]
     elif status != "all":
         # Match the group's items so a mixed bunch remains discoverable in
@@ -277,4 +341,18 @@ def bunch_bids(request):
         return JsonResponse({"error": "Invalid page."}, status=400)
     pages = max(1, math.ceil(count / 10))
     page = min(page, pages)
-    return JsonResponse({"results": results[(page - 1) * 10:page * 10], "count": count, "page": page, "pages": pages})
+    visible = results[(page - 1) * 10:page * 10]
+    if exact and request.GET.get("product_links") == "1":
+        items = [item for group in visible for item in group["items"]]
+        links = {
+            (product, pk): url for product, pk, url in BunchProductLink.objects.filter(
+                product__in={item["product"] for item in items}, bid_id__in={item["id"] for item in items},
+            ).values_list("product", "bid_id", "url")
+        }
+        for item in items:
+            item["product_link"] = links.get((item["product"], item["id"]), "")
+            if actor.role == "analyser":
+                item["can_edit_product_link"] = item["status"] in ("pending", "re-analyze") and (
+                    not item["analyser_username"] or item["analyser_username"] == actor.username
+                )
+    return JsonResponse({"results": visible, "count": count, "page": page, "pages": pages})

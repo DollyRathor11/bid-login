@@ -152,6 +152,36 @@ class UpsWorkflowTests(TestCase):
     def review(self, user, bid_id, data):
         return self.client_for(user).post(f"/api/ups-bids/{bid_id}/review/", data=json.dumps(data), content_type="application/json")
 
+    def test_admin_bid_search_preview_returns_the_saved_ups_form(self):
+        bid_id = self.create_bid()
+        self.submit_bid(bid_id)
+        url = f"/api/admin/dashboard/bid-search/ups/{bid_id}/"
+        self.assertEqual(self.client_for(self.owner).get(url).status_code, 403)
+        response = self.client_for(self.admin).get(url)
+        self.assertEqual(response.status_code, 200, response.content)
+        data = response.json()
+        self.assertEqual(data["status"], "Pending analysis")
+        self.assertEqual(data["details"]["bid_no"], self.payload["bid_no"])
+        self.assertEqual(data["details"]["specs"], self.payload["specs"])
+        self.assertEqual(self.client_for(self.admin).get(url, {"format": "approval"}).json(),
+                         [{**data["details"], "status": "pending", "can_admin_review": False}])
+
+    def test_desktop_search_preview_uses_pending_or_approved_form_status(self):
+        bid = DesktopBid.objects.create(bid_no="GEM/DESKTOP/PREVIEW", date=timezone.localdate(),
+                                        status="complete", review_status="reviewed", total_price=12345)
+        client = self.client_for(self.admin)
+        url = f"/api/admin/dashboard/bid-search/desktop/{bid.pk}/"
+        pending = client.get(url, {"format": "approval"})
+        self.assertEqual(pending.status_code, 200, pending.content)
+        self.assertEqual(pending.json()[0]["status"], "pending")
+        self.assertTrue(pending.json()[0]["can_admin_review"])
+        DesktopBid.objects.filter(pk=bid.pk).update(review_status="approved")
+        approved = client.get(url, {"format": "approval"})
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.assertEqual(approved.json()[0]["status"], "approved")
+        self.assertTrue(approved.json()[0]["can_admin_review"])
+        self.assertEqual(approved.json()[0]["total_price"], 12345)
+
     def send_admin(self, bid_id, **data):
         saved = self.review(self.analyser, bid_id, {"action": "save_analysis", **data})
         self.assertEqual(saved.status_code, 200, saved.content)
@@ -362,19 +392,53 @@ class UpsWorkflowTests(TestCase):
                     self.assertEqual(preview["Content-Type"], "application/pdf")
                     self.assertEqual(preview["Cache-Control"], "no-store")
                     with fitz.open(stream=preview.content, filetype="pdf") as pdf:
-                        self.assertIn(self.payload["bid_no"], pdf[0].get_text())
+                        if doc != "technical_compliance":
+                            self.assertIn(self.payload["bid_no"], pdf[0].get_text())
                     response = client.post(url, json.dumps({"doc_type": doc}), content_type="application/json")
                     self.assertEqual(response.status_code, 200, response.content)
                     files = list((Path(temporary) / "generated" / "ups").glob(f"*_{doc}_*.pdf"))
                     self.assertEqual(len(files), 1)
                     with fitz.open(files[0]) as pdf:
                         text = "\n".join(page.get_text() for page in pdf)
-                    self.assertIn(self.payload["bid_no"], text)
-                    self.assertIn("Line Interactive UPS", text)
-                    self.assertIn("Standard Warranty for the UPS", text)
+                    if doc == "technical_compliance":
+                        self.assertIn("TECHNICAL SPECIFICATIONS", text)
+                    else:
+                        self.assertIn(self.payload["bid_no"], text)
+                        self.assertIn("Line Interactive UPS", text)
+                        self.assertIn("Standard Warranty for the UPS", text)
             self.assertEqual(UpsBid.objects.get(pk=bid_id).status, "complete")
             denied = self.client_for(self.owner).post(url, json.dumps({"doc_type": "warranty"}), content_type="application/json")
             self.assertEqual(denied.status_code, 403)
+
+    def test_technical_compliance_preview_fills_table_from_saved_bid(self):
+        bid_id = self.create_bid()
+        self.submit_bid(bid_id)
+        saved = self.review(self.analyser, bid_id, {
+            "action": "save_analysis", "model_number": "UPS-BID-TEST",
+            "specs": {**self.payload["specs"], "rating": "0.8", "warranty": "5 years"},
+        })
+        self.assertEqual(saved.status_code, 200, saved.content)
+        response = self.client_for(self.analyser).post(
+            f"/api/ups-bids/{bid_id}/generate-docs/",
+            json.dumps({"doc_type": "technical_compliance", "preview": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(response["Content-Type"], "application/pdf")
+        with fitz.open(stream=response.content, filetype="pdf") as pdf:
+            from django.conf import settings
+            with fitz.open(Path(settings.BASE_DIR) / "data" / "tecnical.pdf") as original:
+                self.assertEqual(len(pdf), len(original))
+                cover = pdf[0].get_text()
+                self.assertEqual(cover.count("UPS-BID-TEST"), original[0].get_text().count("UT1200E"))
+                self.assertNotIn("UT1200E", cover)
+                self.assertIn("PRODUCT CALLOUTS", cover)
+            table = pdf[1].get_text()
+            for value in ("TECHNICAL SPECIFICATIONS", "Model Name", "UPS-BID-TEST",
+                          "UPS Rating (KVA)", "0.8", "Standard Warranty for the UPS", "5 years"):
+                self.assertIn(value, table)
+            self.assertNotIn("UT1200E", table)
+            self.assertNotIn("Generator Compatibility", table)
 
     def test_approved_ups_atc_bundle_includes_selected_documents_only(self):
         bid_id = self.create_bid()
@@ -467,6 +531,74 @@ class UpsWorkflowTests(TestCase):
         self.assertEqual(data["count"], 1)
         self.assertTrue(data["results"][0]["items"][0]["can_review"])
         self.assertEqual(analyser.get("/api/bunch-bids/", {**query, "status": "pending"}).json()["count"], 0)
+
+    def test_admin_bunch_counts_match_card_lists_for_mixed_statuses(self):
+        approved = self.create_bid()
+        pending = self.create_bid()
+        unsubmitted = self.create_bid()
+        UpsBid.objects.filter(pk=approved).update(status="approved")
+        UpsBid.objects.filter(pk=pending).update(status="analyzed")
+        UpsBid.objects.filter(pk=unsubmitted).update(status="complete", bid_no="GEM/UPS/456")
+        UpsBid.objects.filter(pk__in=[approved, pending, unsubmitted]).update(analyser_username=self.analyser.username)
+        admin = self.client_for(self.admin)
+        for filters, expected_total, expected_pending in (
+            ({}, 1, 1), ({"user": self.owner.username}, 1, 1), ({"analyser": self.analyser.username}, 1, 1),
+        ):
+            with self.subTest(filters=filters):
+                summary = admin.get("/api/admin/dashboard/bunch/", filters)
+                self.assertEqual(summary.status_code, 200)
+                stats = summary.json()["stats"]
+                self.assertEqual((stats["total"], stats["approved"], stats["pending"]), (expected_total, 1, expected_pending))
+                for status, count in (("all", expected_total), ("approved", 1), ("pending", expected_pending)):
+                    listed = admin.get("/api/bunch-bids/", {**filters, "dashboard": "1", "status": status})
+                    self.assertEqual(listed.status_code, 200)
+                    self.assertEqual(listed.json()["count"], count)
+                    self.assertTrue(all(item["can_review"] for group in listed.json()["results"] for item in group["items"]))
+
+    @patch("accounts.views.BunchBids.PRODUCTS", ("desktop",))
+    def test_bunch_product_links_are_saved_per_product_and_visible_after_submission(self):
+        ups_id = self.create_bid()
+        self.submit_bid(ups_id)
+        desktop = DesktopBid.objects.create(bid_no=self.payload["bid_no"], date=timezone.localdate(),
+                                             status="complete", review_status="pending")
+        analyser = self.client_for(self.analyser)
+        admin = self.client_for(self.admin)
+        query = {"bid_no": self.payload["bid_no"], "product_links": "1"}
+        expected = {"ups": "https://example.com/ups", "desktop": "https://example.com/desktop"}
+        for product, bid_id in (("ups", ups_id), ("desktop", desktop.pk)):
+            path = f"/api/bunch-bids/{product}/{bid_id}/product-link/"
+            self.assertEqual(analyser.put(path, json.dumps({"url": "javascript:alert(1)"}),
+                                          content_type="application/json").status_code, 400)
+            response = analyser.put(path, json.dumps({"url": expected[product]}), content_type="application/json")
+            self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual(admin.get("/api/bunch-bids/", query).json()["results"], [])
+        self.assertEqual(self.send_admin(ups_id).status_code, 200)
+        DesktopBid.objects.filter(pk=desktop.pk).update(review_status="reviewed")
+        items = admin.get("/api/bunch-bids/", query).json()["results"][0]["items"]
+        self.assertEqual({item["product"]: item["product_link"] for item in items}, expected)
+        self.assertEqual(analyser.put(f"/api/bunch-bids/ups/{ups_id}/product-link/",
+                                      json.dumps({"url": ""}), content_type="application/json").status_code, 409)
+
+    def test_admin_all_bids_includes_ups_and_counts_bunch_once(self):
+        grouped_ups = self.create_bid()
+        ups_only = self.create_bid()
+        waiting = self.create_bid()
+        UpsBid.objects.filter(pk=grouped_ups).update(status="approved")
+        UpsBid.objects.filter(pk=ups_only).update(bid_no="GEM/UPS/456", status="analyzed")
+        UpsBid.objects.filter(pk=waiting).update(bid_no="GEM/UPS/789", status="complete")
+        DesktopBid.objects.create(bid_no=self.payload["bid_no"], date=timezone.localdate(),
+                                  status="complete", review_status="approved")
+        DesktopBid.objects.create(bid_no="GEM/DESKTOP/321", date=timezone.localdate(),
+                                  status="complete", review_status="approved")
+        admin = self.client_for(self.admin)
+        url = "/api/admin/dashboard/bunch/"
+        stats = admin.get(url, {"scope": "all"}).json()["stats"]
+        self.assertEqual((stats["total"], stats["approved"], stats["pending"]), (3, 2, 1))
+        rows = admin.get(url, {"scope": "all", "rows": "1", "status": "approved"}).json()["results"]
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(next(row["products"] for row in rows if row["is_bunch"]), ["desktop", "ups"])
+        activity = admin.get("/api/dashboard/daily-activity/", {"product": "all"}).json()
+        self.assertEqual(sum(row["total"] for row in activity), 3)
 
     def test_document_endpoint_uses_templates_without_overwriting_them(self):
         bid_id = self.create_bid()

@@ -1,3 +1,4 @@
+import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
 import GemUploadButton from "../../../components/analyser/GemUploadButton";
@@ -328,7 +329,7 @@ export default function WorkstationBidDetailView() {
   // Layout follows the bid's status when the page opened; saving a model
   // changes the status and must not move the Assigned Model box.
   const [openedAsPending, setOpenedAsPending] = useState(null);
-  const [readOnly] = useState(!!location.state?.readOnly);
+  const [readOnly] = useState(isBidSearchPreview() || !!location.state?.readOnly);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState("");
   const [modelSearching, setModelSearching] = useState(false);
@@ -717,7 +718,7 @@ export default function WorkstationBidDetailView() {
           </button>
           <h5 className="text-xl font-bold text-gray-800">
             {readOnly
-              ? "✅ View Reviewed Workstation Bid"
+              ? (isBidSearchPreview() ? "View Workstation Bid" : "✅ View Reviewed Workstation Bid")
               : isReAnalyze
               ? "⚠️ Re-Analyze Workstation Bid"
               : "⌛ Review & Accept Workstation Bid"}

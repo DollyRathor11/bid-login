@@ -1,21 +1,24 @@
 import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGemBidLinks } from "../../utils/gemBidLinks";
+import { bunchAdminPath } from "../../utils/bunchNavigation";
 
 const API = import.meta.env.VITE_API_URL;
 const PAGE_SIZE = 10;
 const TABS = [
+  { key: "all", label: "All", color: "text-blue-600", badge: "bg-blue-100 text-blue-700" },
   { key: "pending", label: "Pending", icon: "⌛", color: "text-amber-600", badge: "bg-amber-100 text-amber-700" },
   { key: "re-analyze", label: "Re-Analyze", icon: "⚠", color: "text-rose-600", badge: "bg-rose-100 text-rose-700" },
   { key: "approved", label: "Approved", icon: "✓", color: "text-emerald-600", badge: "bg-emerald-100 text-emerald-700" },
   { key: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", badge: "bg-red-100 text-red-800" },
 ];
 const PRODUCTS = [["desktop", "Desktop"], ["aio", "AIO"], ["workstation", "Workstation"], ["printer", "Printer"], ["toner", "Toner"]];
+const PRODUCT_LABELS = { ...Object.fromEntries(PRODUCTS), ups: "UPS", multifunction_printer: "Multifunction Printer" };
 
 export default function AllBidsApproval() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const activeTab = TABS.find(tab => tab.key === params.get("status")) || TABS[0];
+  const activeTab = TABS.find(tab => tab.key === (params.get("status") || "pending")) || TABS[1];
   const productFilter = params.get("product") || "all";
   const userFilter = params.get("user") || "";
   const analyserFilter = params.get("analyser") || "";
@@ -71,15 +74,32 @@ export default function AllBidsApproval() {
       setBids([]);
       try {
         const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
-        const lists = await Promise.all(PRODUCTS.filter(([key]) => productFilter === "all" || productFilter === key).map(async ([key, label]) => {
-          const filters = new URLSearchParams({ status: activeTab.key });
-          if (userFilter) filters.set("user", userFilter);
-          if (analyserFilter) filters.set("analyser", analyserFilter);
+        const filters = new URLSearchParams({ status: activeTab.key });
+        if (userFilter) filters.set("user", userFilter);
+        if (analyserFilter) filters.set("analyser", analyserFilter);
+        const options = { signal: controller.signal, headers: { Authorization: `Bearer ${token}` } };
+        if (productFilter === "all") {
+          filters.set("scope", "all");
+          filters.set("rows", "1");
+          const response = await fetch(`${API}/admin/dashboard/bunch/?${filters}`, options);
+          if (!response.ok) throw new Error(`Unable to load ${activeTab.label} bids.`);
+          const data = await response.json();
+          if (controller.signal.aborted) return;
+          setBids(data.results.map(group => {
+            const item = group.items.find(item => item.status === activeTab.key) || group.items[0];
+            const products = group.products.map(key => PRODUCT_LABELS[key] || key).join(", ");
+            return {
+              ...item, bid_no: group.bid_no, created_at: group.created_at,
+              productKey: item.product, productLabel: group.is_bunch && group.products.length > 1 ? `Bunch Bid (${products})` : products,
+              dashboard_status: item.status, isBunch: group.is_bunch,
+            };
+          }));
+          return;
+        }
+        const lists = await Promise.all(PRODUCTS.filter(([key]) => productFilter === key).map(async ([key, label]) => {
           const filtered = userFilter || analyserFilter || activeTab.key === "all";
           const url = filtered ? `${API}/admin/dashboard/${key}/bids/?${filters}` : `${API}/${key}-bids/list/?status=${activeTab.key}&role=admin`;
-          const response = await fetch(url, {
-            signal: controller.signal, headers: { Authorization: `Bearer ${token}` },
-          });
+          const response = await fetch(url, options);
           if (!response.ok) throw new Error(`Unable to load ${activeTab.label} ${label} bids.`);
           const data = await response.json();
           if (!Array.isArray(data)) throw new Error(`Invalid ${label} bid response.`);
@@ -111,6 +131,18 @@ export default function AllBidsApproval() {
     const date = new Date(value);
     return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" });
   };
+  function openBid(bid) {
+    const status = bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status || activeTab.key;
+    if (bid.isBunch) {
+      const returnTo = `/admin-dashboard/all-bids-approval?${params}`;
+      navigate(bunchAdminPath(bid.productKey, bid.id, status), { state: {
+        bunchReview: { bidNo: bid.bid_no, product: bid.productKey, id: bid.id, role: "admin", reviewStatus: activeTab.key, returnTo },
+      } });
+      return;
+    }
+    const query = new URLSearchParams({ status, bid: bid.id, from: "all-bids", returnFilters: params.toString() });
+    navigate(`/admin-dashboard/${bid.productKey}-bid-approval?${query}`);
+  }
 
   return <main className="min-h-screen w-full bg-slate-50 p-4 sm:p-6">
     <button type="button" onClick={() => navigate("/admin-dashboard")} className="mb-4 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm hover:bg-slate-100">← Back</button>
@@ -118,7 +150,7 @@ export default function AllBidsApproval() {
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
       <div>
         <h2 className="text-xl font-bold text-slate-900">All Bids Products Approval</h2>
-        <p className="mt-1 text-sm text-slate-500">Desktop, AIO, Workstation, Printer and Toner bids in one place.</p>
+        <p className="mt-1 text-sm text-slate-500">Individual bids and Bunch Bids, including UPS.</p>
         {(userFilter || analyserFilter || productFilter !== "all") && <p className="mt-2 text-sm font-semibold text-blue-600">{PRODUCTS.find(([key]) => key === productFilter)?.[1] || "All products"}{userFilter ? ` · User: ${userFilter}` : analyserFilter ? ` · Analyser: ${analyserFilter}` : ""}</p>}
       </div>
       <input aria-label="Search bids" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="Search bid, model, product or analyser..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 sm:max-w-sm" />
@@ -143,7 +175,7 @@ export default function AllBidsApproval() {
             <td className="max-w-48 break-words px-4 py-4">{bid.model_number || bid.model || bid.model_no || "—"}</td>
             <td className="whitespace-nowrap px-4 py-4">{dateLabel(bid.created_at)}</td>
             <td className="px-4 py-4"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${(TABS.find(tab => tab.key === (bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status)) || activeTab).badge}`}>{(TABS.find(tab => tab.key === (bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status)) || activeTab).label}</span></td>
-            <td className="px-4 py-4">{bid.can_review === false ? <span className="text-xs text-slate-500">Awaiting analysis</span> : <button type="button" onClick={() => { const status = bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status || activeTab.key; navigate(`/admin-dashboard/${bid.productKey}-bid-approval?status=${status}&bid=${bid.id}&from=all-bids&returnFilters=${encodeURIComponent(params.toString())}`); }} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">View</button>}</td>
+            <td className="px-4 py-4">{bid.can_review === false ? <span className="text-xs text-slate-500">Awaiting analysis</span> : <button type="button" onClick={() => openBid(bid)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">View</button>}</td>
           </tr>)}
         </tbody>
       </table>
