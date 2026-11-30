@@ -18,7 +18,9 @@ export default function AnalyserBunchList({ data, loading, error, status, onStat
   const headers = ["S.No.", "Bid No", "Department", "Qty", role === "admin" ? "Analyser" : "Submitted By", "End Date", "Status", "Action"];
   if (approvedActions) headers.push("Approved Details For Bidding", "Download Docs for the Bid", "Delete");
   const tabs = dashboard ? [{ key: "all", label: "All", color: "text-blue-600" }, ...TABS] : TABS;
-  const groups = (data?.results || []).map(group => ({ ...group, items: group.items.filter(item => dashboard || status === "all" || item.status === status) })).filter(group => group.items.length);
+  const groups = (data?.results || []).map(group => ({
+    ...group, items: group.items.filter(item => status === "all" || (dashboard && role !== "admin") || item.status === status),
+  })).filter(group => group.items.length);
   const pageIds = adminDelete ? groups.map(group => group.bid_no)
     : approvedActions ? groups.flatMap(group => group.items.filter(item => item.can_delete).map(item => item.id)) : [];
   const selected = pageIds.filter(id => selectedIds.has(id));

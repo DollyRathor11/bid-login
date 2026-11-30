@@ -1,3 +1,4 @@
+import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
 import SpecialDocEditor from "../../../components/analyser/SpecialDocEditor";
@@ -332,7 +333,7 @@ export default function BidDetailView({ product = "desktop" }) {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
-  const readOnly = state?.readOnly || false;
+  const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
   const verificationBidId = id || state?.bid?.id || state?.id || state?.bid_id || "unknown";
   const verificationStorageKey = `${product}_bid_verified_fields_${verificationBidId}`;
@@ -879,7 +880,7 @@ export default function BidDetailView({ product = "desktop" }) {
           <HeaderBackButton />
           <h5 className="text-xl font-bold text-gray-800">
             {readOnly
-              ? "✅ View Reviewed Desktop Bid"
+              ? (isBidSearchPreview() ? "View Desktop Bid" : "✅ View Reviewed Desktop Bid")
               : isReAnalyze
               ? "⚠️ Re-Analyze Desktop Bid"
               : "⏳ Review & Accept Desktop Bid"}

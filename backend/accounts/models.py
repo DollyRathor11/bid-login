@@ -903,5 +903,16 @@ class ComponentRateHistory(models.Model):
         return f"{self.product}/{self.category}: {self.component_name} @ {self.price}"
 
 
+class BunchProductLink(models.Model):
+    product = models.CharField(max_length=30)
+    bid_id = models.PositiveBigIntegerField()
+    url = models.URLField(max_length=2000)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=("product", "bid_id"), name="unique_bunch_product_link"),
+        ]
+
+
 # UPS has its own storage; existing product tables and flows are unchanged.
 from .ups_models import UpsBid  # noqa: E402,F401

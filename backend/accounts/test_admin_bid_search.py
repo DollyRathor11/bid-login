@@ -31,8 +31,9 @@ class AdminBidSearchTests(SimpleTestCase):
 
     @patch("accounts.views.AdminBidSearch._require_role", return_value=(None, None))
     @patch("accounts.views.AdminBidSearch.GemBidOpportunity")
+    @patch("accounts.views.AdminBidSearch.UpsBid")
     @patch("accounts.views.AdminBidSearch._model")
-    def test_search_returns_assignee_and_approval_without_dashboard_filters(self, model, opportunities, role):
+    def test_search_returns_assignee_and_approval_without_dashboard_filters(self, model, ups_model, opportunities, role):
         assignment = SimpleNamespace(assigned_to=SimpleNamespace(username="Mayur"), get_status_display=lambda: "Assigned")
         opportunity = SimpleNamespace(bid_no="GEM/123", assignment=assignment)
         opportunities.objects.filter.return_value.select_related.return_value.__getitem__.return_value = [opportunity]
@@ -40,9 +41,12 @@ class AdminBidSearchTests(SimpleTestCase):
         queryset = Mock()
         queryset.filter.return_value.select_related.return_value.order_by.return_value = [bid]
         model.return_value.objects = queryset
+        ups_bid = SimpleNamespace(pk=2, bid_no="GEM/123", status="approved", user=bid.user, analyser_username="Rishabh")
+        ups_model.objects.filter.return_value.select_related.return_value.order_by.return_value = [ups_bid]
         response = admin_bid_search(RequestFactory().get("/", {"q": "GEM/123", "user": "Other", "product": "toner"}))
         rows = json.loads(response.content)["results"]
-        self.assertEqual(len(rows), 5)
+        self.assertEqual(len(rows), 6)
         self.assertEqual(rows[0]["assigned_user"], "Mayur")
         self.assertEqual(rows[0]["analyser"], "Rishabh")
         self.assertEqual(rows[0]["stage"], "Admin")
+        self.assertEqual((rows[-1]["product"], rows[-1]["status"]), ("ups", "Approved"))

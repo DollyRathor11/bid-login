@@ -5,7 +5,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from ..dashboard_metrics import PRODUCTS, dashboard_status, analyser_dashboard_bids
-from .BunchBids import bunch_dashboard_status, bunch_groups
+from .BunchBids import bunch_groups, bunch_metric_statuses
 from .Gem import _require_role
 from .ProductDashboard import _filter_user, _model
 
@@ -24,13 +24,14 @@ def daily_activity(request):
     for index in range(7):
         day = sunday + timedelta(days=index)
         rows[day.isoformat()] = {"date": day.isoformat(), "day": day.strftime("%a"), "total": 0, "pending": 0, "approved": 0, "reAnalyze": 0, "rejected": 0}
-    if product == "bunch":
-        for group in bunch_groups(request, actor, dashboard=True):
+    if product == "bunch" or (product == "all" and actor.role == "admin"):
+        for group in bunch_groups(request, actor, dashboard=True, include_individual=product == "all"):
             day = timezone.localtime(group["updated_at"]).date()
             if sunday <= day <= today:
                 row = rows[day.isoformat()]
                 row["total"] += 1
-                row[bunch_dashboard_status(group)] += 1
+                for label in bunch_metric_statuses(group, actor.role):
+                    row[label] += 1
         return JsonResponse(list(rows.values()), safe=False)
     for key in PRODUCTS if product == "all" else (product,):
         if actor.role == "admin":

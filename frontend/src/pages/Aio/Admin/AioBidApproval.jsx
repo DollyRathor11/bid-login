@@ -1,6 +1,6 @@
 import { epbgPriceError } from "../../../utils/approvalComponentPrices";
 import useApprovalComponentPrices from "../../../hooks/useApprovalComponentPrices";
-import { fetchApprovalBids } from "../../../utils/approvalDashboardLinks";
+import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useRef, useState } from "react";
 import { AIO_DVDS as DVDS, AIO_WARRANTIES as WARRANTIES } from "../User/AioConfig";
@@ -433,9 +433,11 @@ export default function AioBidApproval() {
   const [selected, setSelected] = useState(null);
   // An approved bid opened from the Approved tab can be edited and saved again;
   // the analyser's Approved section reads the same bid, so it shows the update.
+  const fromBidSearch = isBidSearchPreview();
+  const searchPreview = fromBidSearch && !selected?.can_admin_review;
   const isApprovedBid = selected?.status === "approved";
   const [form, setForm] = useState({});
-  useApprovalComponentPrices("aio", form.id || form.bid_id, COMPONENT_PRICE_PAIRS, setForm, calculateTotalPrice, applyMargin);
+  useApprovalComponentPrices("aio", searchPreview ? null : form.id || form.bid_id, COMPONENT_PRICE_PAIRS, setForm, calculateTotalPrice, applyMargin);
   const [adminNote, setAdminNote] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
@@ -611,6 +613,10 @@ export default function AioBidApproval() {
   };
 
   const closeModal = () => {
+    if (fromBidSearch) {
+      returnToCombinedList(bidSearchReturnPath(), { replace: true });
+      return;
+    }
     const sourceParams = new URLSearchParams(window.location.search);
     if (sourceParams.get("from") === "all-bids") {
       const status = sourceParams.get("status") || "pending";
@@ -665,6 +671,7 @@ export default function AioBidApproval() {
 
   // note: the admin note to save; Reject Bid passes the popup's reason.
   const handleAction = async (action, note = adminNote) => {
+    if (searchPreview) return;
     setMsg("");
     if (action === "approved" || action === "re-analyze") {
       const epbgError = epbgPriceError(form);
@@ -936,7 +943,7 @@ export default function AioBidApproval() {
 
       {selected && (
         <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 overflow-hidden">
-          <div className="bunch-product-review-modal bg-white rounded-xl shadow-2xl w-full max-w-7xl max-h-[calc(100vh-2rem)] overflow-y-auto">
+          <div ref={searchPreview ? setBidPreviewReadOnly : undefined} className="bunch-product-review-modal bg-white rounded-xl shadow-2xl w-full max-w-7xl max-h-[calc(100vh-2rem)] overflow-y-auto">
             <div className="flex justify-between items-center px-6 py-4 border-b bg-gray-50 rounded-t-xl">
               <div className="flex items-center gap-4">
                 <button type="button" onClick={closeModal}
@@ -1141,7 +1148,7 @@ export default function AioBidApproval() {
               </div>
 
               <div className="mt-8 flex gap-3 flex-wrap">
-                {selected.status === "pending" && (
+                {!searchPreview && selected.status === "pending" && (
                   <>
                     <button type="button" disabled={submitting} onClick={() => handleAction("approved")}
                       className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white font-semibold px-8 py-2.5 rounded-md text-sm transition">
@@ -1157,7 +1164,7 @@ export default function AioBidApproval() {
                     </button>
                   </>
                 )}
-                {isApprovedBid && (
+                {!searchPreview && isApprovedBid && (
                   <button type="button" disabled={submitting} onClick={() => handleAction("approved")}
                     className="bg-blue-600 hover:bg-blue-700 disabled:bg-blue-400 text-white font-semibold px-8 py-2.5 rounded-md text-sm transition">
                     {submitting ? "Updating..." : "Update Approved Bid"}

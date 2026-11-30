@@ -1,3 +1,4 @@
+import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { TonerModels, TonerBrands, CompatiblePrinterModels } from "../ReviewFields";
 import { useEffect, useState } from "react";
@@ -379,7 +380,7 @@ export default function TonerBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
-  const readOnly = state?.readOnly || false;
+  const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
 
   const [form, setForm] = useState(null);
@@ -588,7 +589,7 @@ export default function TonerBidDetailView() {
         <div className="flex items-center gap-4">
           <HeaderBackButton />
           <h5 className="text-xl font-bold text-gray-800">
-            {readOnly ? "✅ View Reviewed Toner Bid" : isReAnalyze ? "⚠️ Re-Analyze Toner Bid" : "⏳ Review & Accept Toner Bid"}
+            {readOnly ? (isBidSearchPreview() ? "View Toner Bid" : "✅ View Reviewed Toner Bid") : isReAnalyze ? "⚠️ Re-Analyze Toner Bid" : "⏳ Review & Accept Toner Bid"}
           </h5>
         </div>
         {isReAnalyze && (

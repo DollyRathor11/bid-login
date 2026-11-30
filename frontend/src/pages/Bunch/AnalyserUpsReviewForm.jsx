@@ -29,7 +29,7 @@ export default function AnalyserUpsReviewForm({ bidId, bid, schema, form, setFor
   const verificationLabel = (key, value, id, label, optional = false) => <VerificationLabel id={id} label={label} optional={optional}
     checked={isVerified(key, value)} showTick={canEdit} disabled={saving}
     onChange={() => setVerified(previous => { const next = { ...previous }; if (previous[key] === verificationValue(value)) delete next[key]; else next[key] = verificationValue(value); return next; })} />;
-  const title = !canEdit ? "View Reviewed UPS Bid" : bid?.status === "re-analyze" ? "Re-Analyze UPS Bid" : "Review & Accept UPS Bid";
+  const title = !canEdit ? "View UPS Bid" : bid?.status === "re-analyze" ? "Re-Analyze UPS Bid" : "Review & Accept UPS Bid";
   const status = bid?.status === "approved" ? "Approved" : bid?.status === "bid_rejected" ? "Rejected" : bid?.status === "re-analyze" ? "Re-Analyze Required" : bid?.status === "analyzed" ? "Reviewed" : "Pending";
   const content = <section className={embedded ? "container mx-auto mt-4 max-w-6xl bg-white px-4 pb-10" : "max-h-[94vh] w-full max-w-6xl overflow-y-auto rounded-xl bg-white p-5 shadow-2xl"}>
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-4 pt-2">

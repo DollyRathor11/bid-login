@@ -6,7 +6,7 @@ import AnalyserUpsReviewForm from "./AnalyserUpsReviewForm";
 import { bunchAdminPath, bunchProductPath } from "../../utils/bunchNavigation";
 import { upsRequest } from "../Ups/upsApi";
 
-export function UpsReview({ bidId, role, onClose, onSaved, onNext, embedded = false }) {
+export function UpsReview({ bidId, role, onClose, onSaved, onNext, embedded = false, searchPreview = false }) {
   const [schema, setSchema] = useState(null);
   const [bid, setBid] = useState(null);
   const [error, setError] = useState("");
@@ -15,13 +15,19 @@ export function UpsReview({ bidId, role, onClose, onSaved, onNext, embedded = fa
   const [form, setForm] = useState({});
   useEffect(() => {
     const controller = new AbortController();
-    Promise.all([upsRequest("ups-bids/schema/", { signal: controller.signal }), upsRequest(`ups-bids/${bidId}/`, { signal: controller.signal })])
-      .then(([s, b]) => { setSchema(s); setBid(b); setForm({ ...b, note: role === "admin" ? b.admin_note : b.analyser_note }); })
+    const bidPath = searchPreview ? `admin/dashboard/bid-search/ups/${bidId}/` : `ups-bids/${bidId}/`;
+    Promise.all([upsRequest("ups-bids/schema/", { signal: controller.signal }), upsRequest(bidPath, { signal: controller.signal })])
+      .then(([s, response]) => {
+        if (controller.signal.aborted) return;
+        const b = searchPreview ? response.details : response;
+        setSchema(s); setBid(b); setForm({ ...b, note: role === "admin" ? b.admin_note : b.analyser_note });
+      })
       .catch(err => { if (err.name !== "AbortError") setError(err.message); });
     return () => controller.abort();
-  }, [bidId, role]);
-  const canEdit = bid && (role === "admin" ? ["analyzed", "approved"].includes(bid.status) : ["complete", "re-analyze"].includes(bid.status));
+  }, [bidId, role, searchPreview]);
+  const canEdit = bid && (role === "admin" ? ["analyzed", "approved"].includes(bid.status) : !searchPreview && ["complete", "re-analyze"].includes(bid.status));
   async function submit(event, decision = action, note) {
+    if (searchPreview && !canEdit) return;
     event?.preventDefault(); setSaving(true); setError("");
     try {
       const payload = { ...form, action: decision, note: note ?? form.note };
@@ -83,8 +89,11 @@ export default function BunchBids({ role = "analyser" }) {
   const refresh = useCallback(() => setRevision(value => value + 1), []);
   useEffect(() => { window.addEventListener("focus", refresh); return () => window.removeEventListener("focus", refresh); }, [refresh]);
   const base = role === "admin" ? "/admin-dashboard/bunch-bid-approval" : "/analyser-dashboard/bunch";
+  const backToAdmin = () => navigate("/admin-dashboard", {
+    state: params.get("dashboard") === "1" ? { bunchFilters: { user: params.get("user"), analyser: params.get("analyser") } } : null,
+  });
   return <main className={role === "admin" ? "min-h-screen bg-gray-50 p-4" : ""}>
-    {role === "admin" && <button type="button" onClick={() => navigate("/admin-dashboard")} className="mb-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm">← Back</button>}
+    {role === "admin" && <button type="button" onClick={backToAdmin} className="mb-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm">← Back</button>}
     <AnalyserBunchList data={data} loading={loading} error={error} status={status} role={role} dashboard={params.get("dashboard") === "1"}
       onStatus={status => change({ status, page: "1" })} onPage={page => change({ page: String(page) })} onDeleted={refresh}
       onView={row => navigate(role === "admin" ? bunchAdminPath(row.product, row.id, row.status) : bunchProductPath(row.product, row.id), { state: {
