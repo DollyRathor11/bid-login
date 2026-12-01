@@ -223,7 +223,7 @@ const SectionTitle = ({ children }) => (
   </div>
 );
 
-export default function PrinterConfig({ bidData, onNext, onBack, productMode = "printer" }) {
+export default function PrinterConfig({ bidData, onNext, onBack, quote, productMode = "printer" }) {
   const isMultifunction = productMode === "multifunction";
   const routePrinterType = isMultifunction ? "Multifunction Printer" : "Printer";
   const bid_id = bidData?.bid_id;
@@ -231,7 +231,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
 
   const [form, setForm] = useState(() => {
     try {
-      const savedDraft = localStorage.getItem(getDraftKey(bid_id, productMode));
+      const savedDraft = quote ? null : localStorage.getItem(getDraftKey(bid_id, productMode));
       if (savedDraft) {
         return { ...normalizeInitialForm(JSON.parse(savedDraft)), printer_type: routePrinterType };
       }
@@ -266,7 +266,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
   useEffect(() => {
     setForm((prev) => {
       try {
-        const savedDraft = localStorage.getItem(draftKey);
+        const savedDraft = quote ? null : localStorage.getItem(draftKey);
         if (savedDraft) return { ...normalizeInitialForm(JSON.parse(savedDraft)), printer_type: routePrinterType };
       } catch (error) {
         console.warn("Unable to restore printer configuration draft", error);
@@ -278,7 +278,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(form));
+      if (!quote) localStorage.setItem(draftKey, JSON.stringify(form));
     } catch (error) {
       console.warn("Unable to save printer configuration draft", error);
     }
@@ -286,7 +286,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
 
   const handleBackClick = () => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(form));
+      if (!quote) localStorage.setItem(draftKey, JSON.stringify(form));
     } catch (error) {
       console.warn(
         "Unable to save printer configuration draft before going back",
@@ -343,6 +343,10 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
     setMsg("");
 
     try {
+      if (quote) {
+        await quote.save(form);
+        return;
+      }
       const payload = { ...form, printer_type: routePrinterType };
       const res = await fetch(`${API_BASE}/printer-bids/${bid_id}/update/`, {
         method: "POST",
@@ -359,7 +363,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
       }
     } catch (error) {
       console.error(error);
-      setMsg("Connection Error - Unable to connect to the server.");
+      setMsg(quote ? error.message : "Connection Error - Unable to connect to the server.");
     } finally {
       setSaving(false);
     }
@@ -487,8 +491,10 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
       )}
 
       <form onSubmit={handleSubmit}>
+        {quote?.fields}
         <div className="grid grid-cols-1 gap-x-10 gap-y-7 md:grid-cols-2 xl:gap-x-14">
           <SectionTitle>General Product Information</SectionTitle>
+          {quote?.modelNumberField}
 
           <SelectField
             label="Cartridge Technology"
@@ -674,33 +680,35 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
           <SectionTitle>Other Details</SectionTitle>
 
           <div className="col-span-1 grid grid-cols-1 gap-7 md:col-span-2 md:grid-cols-3 md:gap-8">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Bid Start Date
-            </label>
-            <input
-              type="date"
-              name="start_date"
-              value={form.start_date}
-              onChange={handleChange}
-              required
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          {!quote && <>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Bid Start Date
+              </label>
+              <input
+                type="date"
+                name="start_date"
+                value={form.start_date}
+                onChange={handleChange}
+                required
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
 
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Bid End Date
-            </label>
-            <input
-              type="date"
-              name="date"
-              value={form.date}
-              onChange={handleChange}
-              required
-              className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Bid End Date
+              </label>
+              <input
+                type="date"
+                name="date"
+                value={form.date}
+                onChange={handleChange}
+                required
+                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </>}
 
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
@@ -752,6 +760,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
           </div>
         </div>
 
+        {quote?.finalPrice(form)}
         <div className="flex items-center justify-start">
           <button
             type="submit"
@@ -760,7 +769,7 @@ export default function PrinterConfig({ bidData, onNext, onBack, productMode = "
           >
             {saving ? (
               "Saving..."
-            ) : (
+            ) : quote ? "Save to PDF" : (
               <>
                 Next
                 <svg

@@ -75,13 +75,13 @@ const normalizeInitialForm = (source = {}) => ({
   toner_models: parseToners(source.toner_models ?? INITIAL_FORM.toner_models),
 });
 
-export default function TonerConfig({ bidData, onBack, onNext }) {
+export default function TonerConfig({ bidData, onBack, onNext, quote }) {
   const bid_id = bidData?.bid_id;
   const draftKey = useMemo(() => getDraftKey(bid_id), [bid_id]);
 
   const [form, setForm] = useState(() => {
     try {
-      const savedDraft = localStorage.getItem(getDraftKey(bid_id));
+      const savedDraft = quote ? null : localStorage.getItem(getDraftKey(bid_id));
       if (savedDraft) return normalizeInitialForm(JSON.parse(savedDraft));
     } catch (error) {
       console.warn("Unable to restore Toner configuration draft", error);
@@ -128,7 +128,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
   useEffect(() => {
     setForm((prev) => {
       try {
-        const savedDraft = localStorage.getItem(draftKey);
+        const savedDraft = quote ? null : localStorage.getItem(draftKey);
         if (savedDraft) return normalizeInitialForm(JSON.parse(savedDraft));
       } catch (error) {
         console.warn("Unable to restore Toner configuration draft", error);
@@ -139,7 +139,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(form));
+      if (!quote) localStorage.setItem(draftKey, JSON.stringify(form));
     } catch (error) {
       console.warn("Unable to save Toner configuration draft", error);
     }
@@ -317,15 +317,19 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
     setManualModelSaving(true);
     setManualModelError("");
     try {
-      const response = await fetch(`${API_BASE}/toner-catalog/toners/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ brand: manualBrand, tonerModel: model }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok || !data.toner) throw new Error(data.error || "Unable to save toner model. Please try again.");
-      setTonerModels((prev) => prev.some((toner) => tonerKey(toner) === tonerKey(data.toner)) ? prev : [...prev, data.toner]);
-    const selection = { brand: data.toner.brand, tonerModel: data.toner.tonerModel };
+      let toner = { brand: manualBrand, tonerModel: model };
+      if (!quote) {
+        const response = await fetch(`${API_BASE}/toner-catalog/toners/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(toner),
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || !data.toner) throw new Error(data.error || "Unable to save toner model. Please try again.");
+        toner = data.toner;
+      }
+      setTonerModels((prev) => prev.some((entry) => tonerKey(entry) === tonerKey(toner)) ? prev : [...prev, toner]);
+    const selection = { brand: toner.brand, tonerModel: toner.tonerModel };
     setForm((prev) => prev.toner_models.some((toner) => tonerKey(toner) === tonerKey(selection))
       ? prev : { ...prev, toner_models: [...prev.toner_models, selection] });
     setTonerModelSearch("");
@@ -398,6 +402,10 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
     setSaving(true);
     setMsg("");
     try {
+      if (quote) {
+        await quote.save(form);
+        return;
+      }
       const payload = { ...form, toner_models: JSON.stringify(form.toner_models) };
       delete payload.unit_price;
       const res = await fetch(`${API_BASE}/toner-bids/${bid_id}/update/`, {
@@ -416,7 +424,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
       }
     } catch (error) {
       console.error(error);
-      setMsg("Connection Error — Unable to connect to the server.");
+      setMsg(quote ? error.message : "Connection Error — Unable to connect to the server.");
     } finally {
       setSaving(false);
     }
@@ -460,6 +468,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
       )}
 
       <form onSubmit={handleSubmit}>
+        {quote?.fields}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
           <div className="col-span-1 relative" ref={brandRef}>
             <div className="flex items-center gap-2 mb-1">
@@ -605,7 +614,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
                     {manualModelSaving ? "Saving model..." : tonerModelSearch.trim() ? `Add ${tonerModelSearch.trim()} for ${manualBrand}` : "Add model manually"}
                   </button>
                   {manualModelError && <p role="alert" className="text-xs text-red-600">{manualModelError}</p>}
-                  <p className="text-[11px] leading-4 text-slate-500">Saved models stay available for this brand. Add printers under Compatible Printer Models.</p>
+                  <p className="text-[11px] leading-4 text-slate-500">{quote ? "Manual models are added to this quote." : "Saved models stay available for this brand. Add printers under Compatible Printer Models."}</p>
                 </div>
               </div>
             )}
@@ -728,31 +737,34 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
             />
           </div>
 
-          <div className="col-span-1">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bid Start Date</label>
-            <input
-              type="date"
-              name="start_date"
-              value={form.start_date}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          {!quote && <>
+            <div className="col-span-1">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bid Start Date</label>
+              <input
+                type="date"
+                name="start_date"
+                value={form.start_date}
+                onChange={handleChange}
+                required
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
 
-          <div className="col-span-1">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bid End Date</label>
-            <input
-              type="date"
-              name="date"
-              value={form.date}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+            <div className="col-span-1">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bid End Date</label>
+              <input
+                type="date"
+                name="date"
+                value={form.date}
+                onChange={handleChange}
+                required
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </>}
         </div>
 
+        {quote?.finalPrice(form)}
         <div className="flex justify-start items-center gap-3">
           <button
             type="button"
@@ -768,7 +780,7 @@ export default function TonerConfig({ bidData, onBack, onNext }) {
           >
             {saving ? (
               "Saving..."
-            ) : (
+            ) : quote ? "Save to PDF" : (
               <>
                 View Bid Products at a Glance
                 <svg
