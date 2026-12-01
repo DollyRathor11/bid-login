@@ -1,3 +1,4 @@
+import { quoteComponentPriceProps } from "../../../utils/dealerQuotePrice";
 import { useEffect, useMemo, useState } from "react";
 import { fetchComponentRates } from "../../../utils/componentRates";
 import useComponentOptions from "../../../hooks/useComponentOptions";
@@ -413,7 +414,44 @@ const normalizeInitialForm = (source = {}) => {
 };
 
 
-export default function WorkstationConfig({ bidData, onNext }) {
+const SelectField = ({ label, name, options, required, optional, noNone, form, handleChange, quote, setPrice }) => (
+    <div className="col-span-1">
+      <div className="flex items-center gap-2 mb-1">
+        <label className="block text-sm font-medium text-gray-700">{label}</label>
+        {optional && (
+          <span className="text-red-500 text-[11px] font-normal">*Optional</span>
+        )}
+      </div>
+      <div className="flex min-w-0 gap-2">
+        <select
+          name={name}
+          value={form[name]}
+          onChange={handleChange}
+          required={required}
+          className="min-w-0 flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-700"
+        >
+          <option value="">Select</option>
+          {options.map((opt) => (
+            <option key={opt.name} value={opt.name}>
+              {opt.name}
+            </option>
+          ))}
+          {!noNone && <option value="None">None</option>}
+        </select>
+        <input
+          type="text"
+          value={componentPriceValue(form[name], form[`${name}_price`] || "")}
+          readOnly
+          disabled
+          placeholder="Price"
+          {...quoteComponentPriceProps(quote, form[name], form[`${name}_price`], value => setPrice(`${name}_price`, value), label)}
+          className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50 cursor-not-allowed"
+        />
+      </div>
+    </div>
+  );
+
+export default function WorkstationConfig({ bidData, onNext, quote }) {
   const bid_id = bidData?.bid_id;
   const optionsRevision = useComponentOptions(loadLiveRates);
   const draftKey = useMemo(() => getDraftKey(bid_id), [bid_id]);
@@ -431,7 +469,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
 
   const [form, setForm] = useState(() => {
     try {
-      const savedDraft = localStorage.getItem(getDraftKey(bid_id));
+      const savedDraft = quote ? null : localStorage.getItem(getDraftKey(bid_id));
       if (savedDraft) {
         return normalizeInitialForm(withFreshBasics(JSON.parse(savedDraft)));
       }
@@ -443,13 +481,14 @@ export default function WorkstationConfig({ bidData, onNext }) {
     );
   });
 
+  const setPrice = (key, value) => setForm(previous => ({ ...previous, [key]: value }));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
 
   useEffect(() => {
     setForm((prev) => {
       try {
-        const savedDraft = localStorage.getItem(draftKey);
+        const savedDraft = quote ? null : localStorage.getItem(draftKey);
         if (savedDraft) return normalizeInitialForm(withFreshBasics(JSON.parse(savedDraft)));
       } catch (error) {
         console.warn("Unable to restore workstation configuration draft", error);
@@ -460,7 +499,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
 
   useEffect(() => {
     try {
-      localStorage.setItem(draftKey, JSON.stringify(form));
+      if (!quote) localStorage.setItem(draftKey, JSON.stringify(form));
     } catch (error) {
       console.warn("Unable to save workstation configuration draft", error);
     }
@@ -517,7 +556,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
     if (name === "processor") localList = [...INTEL_PROCESSORS, ...INTEL_XEON_PROCESSORS, ...AMD_THREADRIPPER_PROCESSORS];
     else if (name === "ram") localList = [...RAMS, ...REGISTERED_RAMS];
     else if (name === "hdd") localList = HDDS;
-    else if (name === "ssd" || name === "ssd2") localList = SSDS;
+    else if (name === "ssd" || name === "ssd2") localList = quote ? SSD1_OPTIONS : SSDS;
     else if (name === "graphics") localList = GRAPHICS_CARDS;
     else if (name === "os") localList = OS_OPTIONS;
     else if (name === "dvd") localList = DVDS;
@@ -541,6 +580,10 @@ export default function WorkstationConfig({ bidData, onNext }) {
     setSaving(true);
     setMsg("");
     try {
+      if (quote) {
+        await quote.save(form);
+        return;
+      }
       const payload = { ...form };
       const res = await fetch(`${API_BASE}/workstation-bids/${bid_id}/update/`, {
         method: "POST",
@@ -557,47 +600,13 @@ export default function WorkstationConfig({ bidData, onNext }) {
       }
     } catch (error) {
       console.error(error);
-      setMsg("Connection Error — Unable to connect to the server.");
+      setMsg(quote ? error.message : "Connection Error — Unable to connect to the server.");
     } finally {
       setSaving(false);
     }
   };
 
-  const SelectField = ({ label, name, options, required, optional, noNone }) => (
-    <div className="col-span-1">
-      <div className="flex items-center gap-2 mb-1">
-        <label className="block text-sm font-medium text-gray-700">{label}</label>
-        {optional && (
-          <span className="text-red-500 text-[11px] font-normal">*Optional</span>
-        )}
-      </div>
-      <div className="flex min-w-0 gap-2">
-        <select
-          name={name}
-          value={form[name]}
-          onChange={handleChange}
-          required={required}
-          className="min-w-0 flex-1 border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white text-gray-700"
-        >
-          <option value="">Select</option>
-          {options.map((opt) => (
-            <option key={opt.name} value={opt.name}>
-              {opt.name}
-            </option>
-          ))}
-          {!noNone && <option value="None">None</option>}
-        </select>
-        <input
-          type="text"
-          value={componentPriceValue(form[name], form[`${name}_price`] || "")}
-          readOnly
-          disabled
-          placeholder="Price"
-          className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50 cursor-not-allowed"
-        />
-      </div>
-    </div>
-  );
+
 
 
   const getGroupValue = (currentValue, list) => {
@@ -633,13 +642,15 @@ export default function WorkstationConfig({ bidData, onNext }) {
       )}
 
       <form onSubmit={handleSubmit}>
+        {quote?.fields}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-x-6 gap-y-4">
           
           <div className="col-span-1 md:col-span-2 lg:col-span-3">
             <label className="block text-sm font-medium text-gray-700 mb-2 underline">
               Processor Selection
             </label>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-6 ${quote?.modelNumberField ? "lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1fr)]" : ""}`}>
+              {quote?.modelNumberField && <div className="order-last min-w-0">{quote.modelNumberField}</div>}
               <div className="flex flex-col">
                 <span className="text-[11px] text-gray-500 font-medium mb-1 uppercase">
                   Intel / Xeon Processor
@@ -667,6 +678,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
                     readOnly
                     disabled
                     placeholder="Price"
+                    {...quoteComponentPriceProps(quote, intelProcessors.some(option => option.name === form.processor) ? form.processor : "", form.processor_price, value => setPrice("processor_price", value), "Intel processor")}
                     className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50"
                   />
                 </div>
@@ -698,6 +710,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
                     readOnly
                     disabled
                     placeholder="Price"
+                    {...quoteComponentPriceProps(quote, amdProcessors.some(option => option.name === form.processor) ? form.processor : "", form.processor_price, value => setPrice("processor_price", value), "AMD processor")}
                     className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50"
                   />
                 </div>
@@ -712,9 +725,9 @@ export default function WorkstationConfig({ bidData, onNext }) {
 
          
           <div className="col-span-1 grid grid-cols-1 gap-x-6 gap-y-4 md:col-span-2 md:grid-cols-2 lg:col-span-3 lg:grid-cols-3">
-            <SelectField label="Ram" name="ram" options={filteredRams} required noNone />
-            <SelectField label="Hard Disk Drive" name="hdd" options={HDDS} required />
-            <SelectField label="Graphics Card" name="graphics" options={GRAPHICS_CARDS} required noNone />
+            <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Ram" name="ram" options={filteredRams} required noNone />
+            <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Hard Disk Drive" name="hdd" options={HDDS} required />
+            <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Graphics Card" name="graphics" options={GRAPHICS_CARDS} required noNone />
           </div>
 
         
@@ -767,41 +780,43 @@ export default function WorkstationConfig({ bidData, onNext }) {
           </div>
 
           
-          <SelectField label="SSD 1" name="ssd" options={SSD1_OPTIONS} required noNone />
-          <SelectField label="SSD 2" name="ssd2" options={SSD1_OPTIONS} optional noNone />
-          <SelectField label="OS" name="os" options={OS_OPTIONS} required noNone />
-          <SelectField label="DVD" name="dvd" options={DVDS} />
-          <SelectField label="Wi-FI Bluetooth" name="wifi" options={WIFIS} />
-          <SelectField label="Monitor" name="monitor" options={MONITORS} required />
-          <SelectField label="Cabinet" name="cabinet" options={CABINETS} required noNone />
-          <SelectField label="Keyboard & Mouse" name="keyboard" options={KEYBOARDS} required noNone />
-          <SelectField label="Power Supply (SMPS)" name="power_supply" options={POWER_SUPPLIES} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="SSD 1" name="ssd" options={SSD1_OPTIONS} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="SSD 2" name="ssd2" options={SSD1_OPTIONS} optional noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="OS" name="os" options={OS_OPTIONS} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="DVD" name="dvd" options={DVDS} />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Wi-FI Bluetooth" name="wifi" options={WIFIS} />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Monitor" name="monitor" options={MONITORS} required />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Cabinet" name="cabinet" options={CABINETS} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Keyboard & Mouse" name="keyboard" options={KEYBOARDS} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Power Supply (SMPS)" name="power_supply" options={POWER_SUPPLIES} required noNone />
           <div className="col-span-1 grid grid-cols-1 gap-x-6 gap-y-4 md:col-span-2 md:grid-cols-2 lg:col-span-3 lg:grid-cols-4">
-          <SelectField label="Warranty" name="warranty" options={WARRANTIES} required noNone />
+          <SelectField form={form} handleChange={handleChange} quote={quote} setPrice={setPrice} label="Warranty" name="warranty" options={WARRANTIES} required noNone />
 
-          <div className="col-span-1">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bid Start Date</label>
-            <input
-              type="date"
-              name="start_date"
-              value={form.start_date}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+          {!quote && <>
+            <div className="col-span-1">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bid Start Date</label>
+              <input
+                type="date"
+                name="start_date"
+                value={form.start_date}
+                onChange={handleChange}
+                required
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
 
-          <div className="col-span-1">
-            <label className="block text-sm font-medium text-gray-700 mb-1">Bid End Date</label>
-            <input
-              type="date"
-              name="date"
-              value={form.date}
-              onChange={handleChange}
-              required
-              className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-            />
-          </div>
+            <div className="col-span-1">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Bid End Date</label>
+              <input
+                type="date"
+                name="date"
+                value={form.date}
+                onChange={handleChange}
+                required
+                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </div>
+          </>}
 
           <div className="col-span-1">
             <label className="block text-sm font-medium text-gray-700 mb-1">EPBG (%)</label>
@@ -835,6 +850,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
                 value={componentPriceValue(form.hddreturnable, form.hddreturnable_price)}
                 onChange={handleChange}
                 placeholder="Price"
+                {...quoteComponentPriceProps(quote, form.hddreturnable, form.hddreturnable_price, value => setPrice("hddreturnable_price", value), "HDD Return")}
                 className="w-24 shrink-0 border border-gray-300 rounded-md px-2 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
@@ -897,6 +913,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
                     readOnly
                     disabled
                     placeholder="Price"
+                    {...quoteComponentPriceProps(quote, filteredIntelMotherboards.some(option => option.name === form.motherboard) ? form.motherboard : "", form.motherboard_price, value => setPrice("motherboard_price", value), "Intel motherboard")}
                     className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50 cursor-not-allowed"
                   />
                 </div>
@@ -946,6 +963,7 @@ export default function WorkstationConfig({ bidData, onNext }) {
                     readOnly
                     disabled
                     placeholder="Price"
+                    {...quoteComponentPriceProps(quote, filteredAmdMotherboards.some(option => option.name === form.motherboard) ? form.motherboard : "", form.motherboard_price, value => setPrice("motherboard_price", value), "AMD motherboard")}
                     className="w-24 shrink-0 border border-gray-200 rounded-md px-2 py-2 text-sm text-gray-500 bg-gray-50 cursor-not-allowed"
                   />
                 </div>
@@ -992,13 +1010,14 @@ export default function WorkstationConfig({ bidData, onNext }) {
         </div>
 
      
+        {quote?.finalPrice(form)}
         <div className="flex justify-start items-center">
           <button
             type="submit"
             disabled={saving}
             className="mt-8 mb-10 flex items-center gap-2 whitespace-nowrap rounded-md bg-blue-600 px-8 py-2.5 text-sm font-semibold text-white shadow-lg transition hover:bg-blue-700 active:scale-95 disabled:bg-blue-400"
           >
-            {saving ? "Saving..." : (
+            {saving ? "Saving..." : quote ? "Save to PDF" : (
               <>
                 View Bid Products at a Glance
                 <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>

@@ -44,6 +44,7 @@ from .views.Printer import (
 )
 from .views import ProductDashboard as product_dashboard
 from .views.AdminBidSearch import admin_bid_search, admin_bid_search_detail
+from .views.DealerQuote import list_dealer_quotes, save_dealer_quote, view_dealer_quote
 from .views import Ups
 from .views.BunchBids import admin_bunch_dashboard, approved_bunch_price_paper, bunch_bids, delete_approved_bunch_bids, save_bunch_product_link
 from .views.UpsDocuments import generate_ups_document
@@ -317,6 +318,9 @@ urlpatterns = [
     path("admin/dashboard/post-bid-summary/", product_dashboard.admin_post_bid_summary),
     path("admin/dashboard/bid-search/", admin_bid_search),
     path("admin/dashboard/bid-search/<str:product>/<int:bid_id>/", admin_bid_search_detail),
+    path("admin/dealer-quotes/", save_dealer_quote),
+    path("admin/dealer-quotes/saved/", list_dealer_quotes),
+    path("admin/dealer-quotes/saved/<uuid:quote_id>/", view_dealer_quote),
     path("ups-bids/schema/", Ups.ups_schema),
     path("ups-bids/create/", Ups.save_ups),
     path("ups-bids/<int:bid_id>/", Ups.ups_detail),

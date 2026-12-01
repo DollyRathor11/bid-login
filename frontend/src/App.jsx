@@ -17,6 +17,8 @@ import CreateUpsBid from "./pages/Ups/CreateUpsBid";
 import BunchBids from "./pages/Bunch/BunchBids";
 import ApprovedBunchDetails from "./pages/Bunch/ApprovedBunchDetails";
 import ApprovedBunchDownloads from "./pages/Bunch/ApprovedBunchDownloads";
+import DealerQuote from "./pages/Admin/DealerQuote";
+import SavedDealerQuotes from "./pages/Admin/SavedDealerQuotes";
 import BunchReviewHeader from "./pages/Bunch/BunchReviewHeader";
 import BunchAdminUpsReview from "./pages/Bunch/BunchAdminUpsReview";
 import BunchUpsReview from "./pages/Bunch/BunchUpsReview";
@@ -160,6 +162,8 @@ function App() {
           <Route path="add-analyser" element={<AddAnalyser />} />
           <Route path="add-admin" element={<AddAnalyser accountType="admin" />} />
           <Route path="add-management" element={<AddAnalyser accountType="management" />} />
+          <Route path="dealer-quotes" element={<DealerQuote />} />
+          <Route path="dealer-quotes/saved" element={<SavedDealerQuotes />} />
           <Route path="component-rates/:product" element={<ComponentRates />} />
           <Route path="add-component/:product?" element={<AddComponent />} />
           <Route
@@ -172,6 +176,7 @@ function App() {
           />
         </Route>
 
+        <Route path="/admin-dashboard/dealer-quotes/:product" element={<DealerQuote />} />
         <Route path="/admin-dashboard/all-bids-approval" element={<AllBidsApproval />} />
         <Route path="/admin-dashboard/bunch/ups/:id" element={<BunchAdminUpsReview />} />
         <Route path="/admin-dashboard/bunch-bid-approval" element={<BunchBids role="admin" />} />

@@ -43,6 +43,7 @@ const bidItems = [
   { name: "Printer Bid Approval",     path: "/admin-dashboard/printer-bid-approval", ready: true },
   { name: "Toner Bid Approval",       path: "/toner-bid-approval",                   ready: true },
   { name: "Bunch Bid Approval",       path: "/admin-dashboard/bunch-bid-approval", ready: true },
+  { name: "Quote to Dealer",          path: "/admin-dashboard/dealer-quotes",      ready: true },
 ];
 
 
