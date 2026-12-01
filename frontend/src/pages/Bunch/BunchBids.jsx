@@ -5,8 +5,10 @@ import AnalyserBunchList from "./AnalyserBunchList";
 import AnalyserUpsReviewForm from "./AnalyserUpsReviewForm";
 import { bunchAdminPath, bunchProductPath } from "../../utils/bunchNavigation";
 import { upsRequest } from "../Ups/upsApi";
+import useRequireBunchProductLink from "../../hooks/useRequireBunchProductLink";
 
 export function UpsReview({ bidId, role, onClose, onSaved, onNext, embedded = false, searchPreview = false }) {
+  const requireProductLink = useRequireBunchProductLink();
   const [schema, setSchema] = useState(null);
   const [bid, setBid] = useState(null);
   const [error, setError] = useState("");
@@ -27,8 +29,10 @@ export function UpsReview({ bidId, role, onClose, onSaved, onNext, embedded = fa
   }, [bidId, role, searchPreview]);
   const canEdit = bid && (role === "admin" ? ["analyzed", "approved"].includes(bid.status) : !searchPreview && ["complete", "re-analyze"].includes(bid.status));
   async function submit(event, decision = action, note) {
+    event?.preventDefault();
     if (searchPreview && !canEdit) return;
-    event?.preventDefault(); setSaving(true); setError("");
+    if (role === "analyser" && !requireProductLink()) return;
+    setSaving(true); setError("");
     try {
       const payload = { ...form, action: decision, note: note ?? form.note };
       if (role === "admin") delete payload.local_content;

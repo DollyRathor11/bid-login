@@ -1,3 +1,4 @@
+import useRequireBunchProductLink from "../../../hooks/useRequireBunchProductLink";
 import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { TonerModels, TonerBrands, CompatiblePrinterModels } from "../ReviewFields";
@@ -380,6 +381,7 @@ export default function TonerBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const requireProductLink = useRequireBunchProductLink();
   const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
 
@@ -479,6 +481,7 @@ export default function TonerBidDetailView() {
   const allVerified = REQUIRED_FIELDS.every((field) => !!verifiedFields[field]);
 
   const handleNextClick = () => {
+    if (!requireProductLink()) return;
     if (!allVerified) return;
     navigate("/analyser-dashboard/toner/document", {
       state: {

@@ -9,6 +9,84 @@ from django.conf import settings
 from .ups_specs import ANALYSER_DOCS, SCHEMAS, specs_fields
 
 
+def ups_data_sheet(bid):
+    backend = Path(settings.BASE_DIR)
+    logo = backend.parent / "frontend" / "src" / "assets" / "documents" / "letterhead.png"
+    if logo.is_file():
+        letterhead = logo.read_bytes()
+    else:
+        with fitz.open(Path(settings.MEDIA_ROOT) / "templates" / "documents.pdf") as source:
+            template = source[5] if len(source) > 5 else source[0]
+            letterhead = template.get_pixmap(matrix=fitz.Matrix(2, 2),
+                                             clip=fitz.Rect(0, 0, template.rect.width, 112)).tobytes("png")
+
+    sections = {"POWER & PERFORMANCE": [], "BATTERY & BACKUP": [], "PHYSICAL & ENVIRONMENTAL": [],
+                "WARRANTY & COMPLIANCE": [], "ADDITIONAL SPECIFICATIONS": []}
+    power = {"rating", "input_voltage", "output_voltage", "inverter", "efficiency", "overload",
+             "isolation_transformer", "avr_variation", "thd", "protections"}
+    battery = {"backup", "battery_location", "battery_type", "battery_capacity", "battery_count", "vah"}
+    physical = {"mounting", "enclosure", "ingress", "temperature_lower", "temperature_upper", "humidity"}
+    compliance = {"warranty", "battery_warranty", "compliance", "environmental_reports", "test_report", "furnish_reports", "bis"}
+    for field in specs_fields(bid.ups_type, bid.specs):
+        key = field["key"]
+        value = bid.specs.get(key)
+        if not value:
+            continue
+        section = ("POWER & PERFORMANCE" if key in power else "BATTERY & BACKUP" if key in battery else
+                   "PHYSICAL & ENVIRONMENTAL" if key in physical else "WARRANTY & COMPLIANCE" if key in compliance else
+                   "ADDITIONAL SPECIFICATIONS")
+        sections[section].append((field["label"], ", ".join(value) if isinstance(value, list) else str(value)))
+
+    details = [
+        ("Bid Number", bid.bid_no), ("Model Number", bid.model_number or "Not Specified"),
+        ("UPS Type", SCHEMAS[bid.ups_type]["label"]), ("Quantity", str(bid.qty)),
+    ]
+    document = fitz.open()
+    border = (0.55, 0.55, 0.55)
+    css = "body { font-family: sans-serif; font-size: 8pt; margin: 0; }"
+
+    def new_page():
+        page = document.new_page(width=595, height=842)
+        page.insert_image(fitz.Rect(22, 7, 573, 107), stream=letterhead)
+        page.insert_textbox(fitz.Rect(52, 119, 543, 145), "UPS Product Data Sheet",
+                            fontsize=14, fontname="hebo", align=1)
+        return page
+
+    try:
+        page, y = new_page(), 160
+        for heading, rows in [("PRODUCT DETAILS", details), *sections.items()]:
+            needs_heading = True
+            for label, value in rows:
+                lines = [line for paragraph in value.splitlines() for line in textwrap.wrap(paragraph, width=62)] or ["-"]
+                for start in range(0, len(lines), 36):
+                    chunk = lines[start:start + 36]
+                    label_text = f"{label} (continued)" if start else label
+                    height = max(22, 10 + 11 * max(len(chunk), len(textwrap.wrap(label_text, width=38))))
+                    if y + height + (24 if needs_heading else 0) > 800:
+                        page, y = new_page(), 160
+                        needs_heading = True
+                    if needs_heading:
+                        rect = fitz.Rect(52, y, 543, y + 24)
+                        page.draw_rect(rect, color=border, fill=(0.9, 0.9, 0.9), width=0.7)
+                        page.insert_text((59, y + 15), heading, fontsize=8.5, fontname="hebo")
+                        y += 24
+                        needs_heading = False
+                    left, right = fitz.Rect(52, y, 255, y + height), fitz.Rect(255, y, 543, y + height)
+                    page.draw_rect(left, color=border, fill=(0.97, 0.97, 0.97), width=0.55)
+                    page.draw_rect(right, color=border, width=0.55)
+                    page.insert_htmlbox(left + (7, 3, -5, -2), f"<b>{escape(label_text)}</b>", css=css)
+                    page.insert_htmlbox(right + (7, 3, -5, -2), "<br>".join(map(escape, chunk)), css=css)
+                    y += height
+            if rows:
+                y += 3
+        for number, page in enumerate(document, 1):
+            page.insert_text((528, 825), str(number), fontsize=8, fontname="hebo")
+        return document
+    except Exception:
+        document.close()
+        raise
+
+
 def fill_technical_cover_model(page, model_number):
     spans = [span for block in page.get_text("dict")["blocks"] if block["type"] == 0
              for line in block["lines"] for span in line["spans"] if span["text"].strip() == "UT1200E"]
@@ -87,6 +165,8 @@ def technical_compliance_document(bid):
 def analyser_document(bid, doc_type):
     if doc_type == "technical_compliance":
         return technical_compliance_document(bid)
+    if doc_type == "data_sheet":
+        return ups_data_sheet(bid)
 
     document = fitz.open()
     label = "Make in India - Local Content" if doc_type == "make_in_india" else dict(ANALYSER_DOCS)[doc_type]
@@ -123,14 +203,10 @@ def analyser_document(bid, doc_type):
         write("Local content details entered by the admin for this UPS bid.")
         return document
     write(f"Model Number: {bid.model_number or '-'}")
-    section_titles = {
-        "warranty": "Warranty Details",
-        "data_sheet": "UPS Product Specifications",
-    }
-    write(section_titles[doc_type], bold=True)
+    write("Warranty Details", bold=True)
     for field in specs_fields(bid.ups_type, bid.specs):
         value = bid.specs.get(field["key"])
-        if not value or (doc_type == "warranty" and field["key"] not in ("warranty", "battery_warranty", "rating", "battery_type")):
+        if not value or field["key"] not in ("warranty", "battery_warranty", "rating", "battery_type"):
             continue
         write(f"{field['label']}: {', '.join(value) if isinstance(value, list) else value}")
     for index, current in enumerate(document, 1):

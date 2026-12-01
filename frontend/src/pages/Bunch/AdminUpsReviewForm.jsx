@@ -49,7 +49,10 @@ export default function AdminUpsReviewForm({ bid, schema, form, setForm, canEdit
           <label className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800 md:col-span-3">Admin Review Note<textarea rows={3} maxLength={10000} placeholder="Write a clear note for re-analysis..." value={form.note || ""} onChange={event => change("note", event.target.value)} className={`${inputClass} mt-2 resize-none`} /></label>
         </fieldset>
         {!canEdit && <p className="mt-5 text-sm text-slate-500">{bid.admin_note || "This bid is not pending admin review."}</p>}
-        {canEdit && <div className="mt-8 flex flex-wrap gap-3"><button type="button" disabled={saving} onClick={() => act("approved")} className="rounded-md bg-emerald-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">{saving ? "Processing..." : bid.status === "approved" ? "Save Approved Changes" : "Approve Bid"}</button>
+        {canEdit && <div className="mt-8 flex flex-wrap gap-3"><button type="button" disabled={saving} onClick={() => act("approved")}
+          className={`rounded-md px-8 py-2.5 text-sm font-semibold text-white disabled:opacity-50 ${bid.status === "approved" ? "bg-blue-600 hover:bg-blue-700" : "bg-emerald-600 hover:bg-emerald-700"}`}>
+          {saving ? "Processing..." : bid.status === "approved" ? "Update Approved Bid" : "Approve Bid"}
+        </button>
           {bid.status === "analyzed" && <><button type="button" disabled={saving} onClick={() => act("re-analyze")} className="rounded-md bg-rose-600 px-8 py-2.5 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50">Send to Re-Analyze</button><button type="button" disabled={saving} onClick={() => setRejectOpen(true)} className="rounded-md bg-red-900 px-8 py-2.5 text-sm font-semibold text-white hover:bg-red-950 disabled:opacity-50">Reject Bid</button></>}
         </div>}
       </form>}

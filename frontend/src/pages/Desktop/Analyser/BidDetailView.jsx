@@ -1,3 +1,4 @@
+import useRequireBunchProductLink from "../../../hooks/useRequireBunchProductLink";
 import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
@@ -333,6 +334,7 @@ export default function BidDetailView({ product = "desktop" }) {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const requireProductLink = useRequireBunchProductLink();
   const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
   const verificationBidId = id || state?.bid?.id || state?.id || state?.bid_id || "unknown";
@@ -688,6 +690,7 @@ export default function BidDetailView({ product = "desktop" }) {
   };
 
   const handleNextClick = async () => {
+    if (!requireProductLink()) return;
     if (!allVerified) return;
     const currentModel = modelInputValue.trim();
     if (!currentModel) {
@@ -740,6 +743,7 @@ export default function BidDetailView({ product = "desktop" }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!requireProductLink()) return;
     if (!form) { setMsg("Bid details not found."); return; }
 
     const finalBidId = id || state?.id || state?.bid_id || form?.id || form?.bid_id;

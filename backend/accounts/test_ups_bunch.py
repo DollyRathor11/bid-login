@@ -383,7 +383,7 @@ class UpsWorkflowTests(TestCase):
         url = f"/api/ups-bids/{bid_id}/generate-docs/"
         response = client.post(url, json.dumps({"doc_type": "data_sheet"}), content_type="application/json")
         self.assertEqual(response.status_code, 400)
-        self.assertEqual(self.review(self.analyser, bid_id, {"action": "save_analysis"}).status_code, 200)
+        self.assertEqual(self.review(self.analyser, bid_id, {"action": "save_analysis", "model_number": "UPS-BID-001"}).status_code, 200)
         with tempfile.TemporaryDirectory() as temporary, override_settings(MEDIA_ROOT=temporary):
             for doc in ("warranty", "technical_compliance", "data_sheet"):
                 with self.subTest(doc=doc):
@@ -394,6 +394,12 @@ class UpsWorkflowTests(TestCase):
                     with fitz.open(stream=preview.content, filetype="pdf") as pdf:
                         if doc != "technical_compliance":
                             self.assertIn(self.payload["bid_no"], pdf[0].get_text())
+                        if doc == "data_sheet":
+                            first_page = pdf[0]
+                            self.assertTrue(first_page.get_images())
+                            self.assertIn("UPS Product Data Sheet", first_page.get_text())
+                            self.assertIn("UPS-BID-001", first_page.get_text())
+                            self.assertIn("POWER & PERFORMANCE", first_page.get_text())
                     response = client.post(url, json.dumps({"doc_type": doc}), content_type="application/json")
                     self.assertEqual(response.status_code, 200, response.content)
                     files = list((Path(temporary) / "generated" / "ups").glob(f"*_{doc}_*.pdf"))
@@ -455,6 +461,38 @@ class UpsWorkflowTests(TestCase):
                 self.assertGreater(len(pdf), 1)
                 self.assertIn("WARRANTY", pdf[0].get_text())
                 self.assertNotIn("DATA SHEET", pdf[0].get_text())
+
+    def test_approved_ups_all_documents_has_paginated_desktop_style_index(self):
+        bid_id = self.create_bid()
+        with tempfile.TemporaryDirectory() as temporary, override_settings(BASE_DIR=Path(temporary), MEDIA_ROOT=temporary):
+            folder = Path(temporary) / "data" / "ups document"
+            folder.mkdir(parents=True)
+            long_name = "ISO Certificate - Cyber Power Systems India Pvt Ltd"
+            filenames = [long_name + ".pdf", *(f"UPS Certificate {number:02}.pdf" for number in range(19))]
+            with fitz.open() as certificate:
+                for number in range(2):
+                    certificate.new_page().insert_text((48, 60), f"Original UPS page {number + 1}")
+                for name in filenames:
+                    certificate.save(folder / name)
+            UpsBid.objects.filter(pk=bid_id).update(status="approved",
+                                                    selected_general_docs=[f"library:{name}" for name in filenames],
+                                                    selected_analyser_docs=["warranty"])
+            response = self.client_for(self.analyser).post(
+                f"/api/ups-bids/{bid_id}/generate-docs/",
+                json.dumps({"doc_type": "approved_all_documents"}), content_type="application/json",
+            )
+            self.assertEqual(response.status_code, 200, response.content)
+            output = next((Path(temporary) / "generated" / "ups").glob("*.pdf"))
+            with fitz.open(output) as pdf:
+                for page in (pdf[0], pdf[1]):
+                    for label in ("S.NO.", "DOCUMENTS", "PAGE FROM", "PAGE TO"):
+                        self.assertIn(label, page.get_text())
+                self.assertIn("NON-ATC DOCUMENTS", pdf[0].get_text())
+                self.assertIn(long_name, " ".join(pdf[0].get_text().split()))
+                self.assertIn("UPS Certificate 00\n1\n2", pdf[0].get_text())
+                self.assertIn("ATC DOCUMENTS\n21\nWARRANTY", pdf[1].get_text())
+                self.assertIn("Original UPS page 1", pdf[2].get_text())
+                self.assertTrue(pdf[3].get_text().endswith("\n2\n"))
 
     def test_admin_local_content_preview_does_not_change_saved_bid(self):
         bid_id = self.create_bid()
