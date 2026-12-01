@@ -1,3 +1,4 @@
+import useRequireBunchProductLink from "../../../hooks/useRequireBunchProductLink";
 import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
@@ -365,6 +366,7 @@ export default function PrinterBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const requireProductLink = useRequireBunchProductLink();
   const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const verificationBidId = id || state?.bid?.id || state?.id || state?.bid_id || "unknown";
   const verificationStorageKey = `printer_bid_verified_fields_${verificationBidId}`;
@@ -539,6 +541,7 @@ export default function PrinterBidDetailView() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!requireProductLink()) return;
     if (!form) return;
 
     const bidId = id || form.id || form.bid_id;
@@ -603,6 +606,7 @@ export default function PrinterBidDetailView() {
   };
 
   const handleNextClick = async () => {
+    if (!requireProductLink()) return;
     if (readOnly) return;
 
     const bidId = id || form?.id || form?.bid_id;

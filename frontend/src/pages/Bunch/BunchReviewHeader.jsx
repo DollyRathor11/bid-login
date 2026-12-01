@@ -31,8 +31,10 @@ function ProductLink({ item }) {
 
   return <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 text-sm">
     {item.can_edit_product_link ? <form onSubmit={save} className="flex w-full max-w-2xl flex-wrap items-center gap-2">
-      <label htmlFor="bunch-product-link" className="text-sm font-semibold text-slate-700">Product Link</label>
+      <label htmlFor="bunch-product-link" className="text-sm font-semibold text-slate-700">Product Link <span aria-hidden="true" className="text-red-600">*</span></label>
       <input id="bunch-product-link" type="url" maxLength={2000} value={url} placeholder="https://..."
+        aria-required="true" data-product-key={`${item.product}-${item.id}`}
+        data-link-ready={!!saved && url.trim() === saved && !saving}
         onChange={event => { setUrl(event.target.value); setMessage(""); setError(""); }}
         className="min-w-40 flex-1 rounded-md border border-slate-300 px-3 py-1.5" disabled={saving} />
       <button type="submit" disabled={saving || url.trim() === saved} className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50">

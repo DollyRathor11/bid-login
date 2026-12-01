@@ -21,7 +21,9 @@ export default function UpsAnalyserDocuments() {
     Promise.all([upsRequest(`ups-bids/${id}/`, { signal: controller.signal }), upsRequest("ups-bids/schema/", { signal: controller.signal })])
       .then(([bid, schema]) => {
         if (controller.signal.aborted) return;
-        setBid(bid); setDocuments(schema.analyser_documents || []); setSelected(bid.selected_analyser_docs || []);
+        setBid(bid);
+        setDocuments((schema.analyser_documents || []).filter(doc => doc.id !== "warranty"));
+        setSelected((bid.selected_analyser_docs || []).filter(id => id !== "warranty"));
       }).catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [id]);

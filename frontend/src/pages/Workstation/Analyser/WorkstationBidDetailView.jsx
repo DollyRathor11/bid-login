@@ -1,3 +1,4 @@
+import useRequireBunchProductLink from "../../../hooks/useRequireBunchProductLink";
 import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
@@ -322,6 +323,7 @@ export default function WorkstationBidDetailView() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const requireProductLink = useRequireBunchProductLink();
   const showGemUpload = location.state?.showGemUpload === true;
   const verificationBidId = id || location.state?.bid?.id || location.state?.id || location.state?.bid_id || "unknown";
   const verificationStorageKey = `workstation_bid_verified_fields_${verificationBidId}`;
@@ -656,6 +658,7 @@ export default function WorkstationBidDetailView() {
   };
 
   const handleSave = async () => {
+    if (!requireProductLink()) return;
     const conditionalRequired = CONDITIONAL_FIELDS.filter((name) => String(form?.[name] || "").trim());
     const required = [...REQUIRED_FIELDS, ...conditionalRequired];
     if (!required.every((name) => verifiedFields[name])) {

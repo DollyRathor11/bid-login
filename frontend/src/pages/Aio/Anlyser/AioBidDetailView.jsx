@@ -1,3 +1,4 @@
+import useRequireBunchProductLink from "../../../hooks/useRequireBunchProductLink";
 import { isBidSearchPreview } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useState } from "react";
@@ -283,6 +284,7 @@ export default function AioBidDetailView() {
   const { state } = useLocation();
   const { id } = useParams();
   const navigate = useNavigate();
+  const requireProductLink = useRequireBunchProductLink();
   const readOnly = isBidSearchPreview() || !!state?.readOnly;
   const showGemUpload = state?.showGemUpload === true;
 
@@ -591,6 +593,7 @@ export default function AioBidDetailView() {
   // Admin from here — Warranty/Technical Compliance/Data Sheet are generated
   // on that page, matching Desktop's Analyserdocument.jsx.
   const handleNextClick = async () => {
+    if (!requireProductLink()) return;
     if (!allVerified) return;
     const currentModel = modelInputValue.trim();
     if (!currentModel) {
