@@ -210,10 +210,13 @@ def gem_bid_opportunities(request):
         # quantity rule applies to it, not even a readable quantity.
         if classification["is_bunch"] or product_type == "a3_mfp":
             min_quantity = 0
+        elif classification["category_keys"] == ["aio_personal_computers"]:
+            min_quantity = 1
         else:
             min_quantity = 1 if product_type in NO_MINIMUM_QUANTITY_PRODUCTS else MINIMUM_QUANTITY
         if type(quantity) is not int or quantity < min_quantity:
-            rejections.append({"bid_no": bid_no, "reason": "minimum_quantity_5"})
+            reason = "minimum_quantity_1" if classification["category_keys"] == ["aio_personal_computers"] else "minimum_quantity_5"
+            rejections.append({"bid_no": bid_no, "reason": reason})
             continue
         existing = GemBidOpportunity.objects.filter(bid_no=bid_no).first()
         if existing and existing.is_deleted:

@@ -2,6 +2,7 @@ const CATEGORY_PATTERNS = [
   ["entry_mid_desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
   ["high_end_desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
   ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
+  ["aio_personal_computers", /^all\s+in\s+one\s+personal\s+computers$/i],
   ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
   ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
   ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
