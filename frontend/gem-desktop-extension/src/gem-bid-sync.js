@@ -344,6 +344,7 @@
     ["desktop", "entry and mid level desktop computer"],
     ["desktop", "high end desktop computer"],
     ["aio", "all in one pc (v2)"],
+    ["aio", "all in one personal computers"],
     ["workstation", "fixed computer workstation"],
     ["toner", "toner cartridges / ink cartridges"],
     ["printer", "a4 and legal size multifunction printer (mfp)"],
@@ -386,7 +387,8 @@
     if (isBunch) return products.some((product) => product && product !== "ups") ? "" : "product";
     if (products.some((product) => !product)) return "product";
     const quantity = opportunityCardQuantity(card);
-    if (quantity > 0 && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(products[0])) return "quantity";
+    if (quantity > 0 && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(products[0])
+        && !AIO_PERSONAL_COMPUTERS_NAME.startsWith(items[0].toLowerCase())) return "quantity";
     return "";
   }
 
@@ -2104,7 +2106,7 @@
   const OPPORTUNITY_PRODUCTS = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
-    ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
+    ["aio", /^all\s+in\s+one\s+(?:pc(?:\s*\(v2\))?|personal\s+computers)$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
     ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
@@ -2120,6 +2122,7 @@
     ["ups", /^line\s+interactive\s+ups\s+with\s+avr\s*\(v2\)$/i],
     ["ups", /^online\s+ups\s*\(\s*(?:≤|<=|&le;|<|\?|�)\s*10\s*kva\s*\)\s+with(?:out)?\s+battery\s+conforming\s+to\s+is\s+16242\s*\(\s*part\s+1\s*\)$/i],
   ];
+  const AIO_PERSONAL_COMPUTERS_NAME = "all in one personal computers";
   const OPPORTUNITY_CATEGORIES = [
     ["Entry/Mid Desktop", "Entry and Mid Level Desktop", /entry\s+and\s+mid.*desktop/i],
     ["High-End Desktop", "High End Desktop", /high\s+end.*desktop/i],
@@ -2127,6 +2130,7 @@
     ["Printer", "A4 and Legal Size Multifunction Printer", /a4\s+and\s+legal\s+size\s+multifunction\s+printer/i],
     ["Toner", "Toner Cartridges / Ink Cartridges", /toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["AIO", "All in One PC", /all\s+in\s+one\s+pc/i],
+    ["AIO", "All In One Personal Computers", /all\s+in\s+one\s+personal\s+computers\b/i],
     ["A3 MFP", "A3 Size Multifunction Printer", /a3\s+size\s+multifunction\s+printer/i],
   ];
 
@@ -2164,7 +2168,7 @@
   const SCHEDULE_ITEM_NAMES = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+desktop\s+computer/i],
     ["desktop", /^high\s+end\s+desktop\s+computer/i],
-    ["aio", /^all\s+in\s+one\s+pc/i],
+    ["aio", /^all\s+in\s+one\s+(?:pc|personal\s+computers\b)/i],
     ["workstation", /^fixed\s+computer\s+workstation/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["printer", /^a4\s+and\s+legal\s+size\s+multifunction\s+printer\s*\(\s*mfp\s*\)/i],
@@ -2185,7 +2189,7 @@
     }).filter(Boolean);
   }
 
-  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0) {
+  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0, cardItemName = "") {
     const flat = String(raw || "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
     const bounded = (start, end) => flat.match(new RegExp(`${start}\\s*:?\\s*(.+?)(?=${end})`, "i"))?.[1]?.trim() || "";
     const quantity = Number(flat.match(/\bTotal\s+Quantity\s*:?\s*(\d+)\b/i)?.[1]
@@ -2194,7 +2198,8 @@
     const itemName = bounded(
       "Item\\s+Category",
       "(?:Minimum\\s+Average|Years?\\s+of\\s+Past|MSE\\s+Relaxation|Startup\\s+Relaxation|Bidder\\s+Turnover|$)"
-    ) || bounded("Items?", "(?:Quantity|Department|Start\\s+Date|End\\s+Date|$)");
+    ) || (cardItemName.toLowerCase() === AIO_PERSONAL_COMPUTERS_NAME ? cardItemName : "")
+      || bounded("Items?", "(?:Quantity|Department|Start\\s+Date|End\\s+Date|$)");
     const englishItemName = itemName.split(/[\u0900-\u097f]/, 1)[0];
     const qMarkers = [...englishItemName.matchAll(/\(Q\d+\)/gi)];
     const cleanItemName = (qMarkers.length ? englishItemName.slice(0, qMarkers.at(-1).index + qMarkers.at(-1)[0].length) : englishItemName)
@@ -2248,9 +2253,10 @@
     // No quantity rule applies to a bunch, which lists a quantity per item
     // (often 1 each). A single item whose quantity could not be read is
     // rejected rather than risk saving a small one; bids below 5 units are
-    // not received, except Printer and Workstation.
+    // not received, except for the categories that allow smaller quantities.
     if (!isBunch && !isA3 && !quantity) return { reject: "quantity_unread" };
-    if (!isBunch && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])) return { reject: "quantity" };
+    if (!isBunch && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])
+        && cleanItemName.toLowerCase().replace(/\s+/g, " ") !== AIO_PERSONAL_COMPUTERS_NAME) return { reject: "quantity" };
     // Bunch bids too: a printer anywhere in the bid is checked.
     if (matchedProducts.some((match) => match?.[0] === "printer") && inkjetOnlyPrinter(flat)) return { reject: "inkjet" };
     const deliveryText = bounded(
@@ -2351,7 +2357,13 @@
       throw error;
     }
     if (!response.detailText) return { reject: "detail" };
-    const opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card));
+    let opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card));
+    if (opportunity.reject === "product") {
+      const cardItemName = text(card).match(/\bItems?\s*:\s*(.+?)\s*\bQuantity\s*:/i)?.[1]?.trim() || "";
+      if (cardItemName.toLowerCase() === AIO_PERSONAL_COMPUTERS_NAME) {
+        opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), cardItemName);
+      }
+    }
     if (opportunity?.eligible) {
       opportunity.pdf_url = url;
       // Prefer the card's End Date: after a corrigendum it is the current one.
@@ -2781,10 +2793,17 @@
       await progress("running", resume
         ? `Restoring the selected category scan at page ${page}...`
         : "Preparing the manually selected GeM category...", { page, saved, checked });
-      const knownBids = await storedBidMap(OPPORTUNITY_KNOWN_BIDS_KEY);
       // An earlier scan of the same categories that never finished keeps its
       // read bids; this scan jumps to where it stopped (see below).
-      const categoryKey = [...currentCategoryQueries()].sort().join("|");
+      const selectedCategories = currentCategoryQueries();
+      const scansPersonalComputers = selectedCategories.includes("All In One Personal Computers");
+      // Earlier scans could reject these bids before opening their details.
+      const knownBidsKey = scansPersonalComputers
+        ? OPPORTUNITY_KNOWN_BIDS_KEY + ":personal-computers-v3"
+        : OPPORTUNITY_KNOWN_BIDS_KEY;
+      const categoryKey = [...selectedCategories].sort().join("|")
+        + (scansPersonalComputers ? ":personal-computers-v3" : "");
+      const knownBids = await storedBidMap(knownBidsKey);
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);
       const unfinished = !resume && categoryKey && unfinishedScans[categoryKey]
         && Date.now() - Number(unfinishedScans[categoryKey].savedAt || 0) < OPPORTUNITY_UNFINISHED_TTL_MS
@@ -2904,6 +2923,7 @@
           // The card alone already rules the bid out: skip its detail download.
           const cardReject = opportunityCardReject(card);
           let row;
+          let responseRejectedUnsupportedProduct = false;
           if (cardReject) {
             row = { reject: cardReject };
             cardRejected += 1;
@@ -2929,6 +2949,7 @@
             updated += response.updated || 0;
             rejected.api += response.rejected || 0;
             for (const item of response.rejections || []) {
+              if (item.reason === "unsupported_product") responseRejectedUnsupportedProduct = true;
               (apiReasons[item.reason] ||= []).push(item.bid_no || bidNo);
               await logRejected(item.bid_no || bidNo, card, item.reason, "api");
             }
@@ -2938,7 +2959,7 @@
           }
           // A failed detail download is retried by the next scan. Stored after
           // every bid so a retry of this page skips the bids already read.
-          if (row?.reject !== "detail") {
+          if (row?.reject !== "detail" && !(scansPersonalComputers && responseRejectedUnsupportedProduct)) {
             runBids[bidNo] = Date.now();
             await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
           }
@@ -2969,7 +2990,7 @@
         page += 1;
         serverRecoveryAttempts = 0;
       }
-      await storeBidMap(OPPORTUNITY_KNOWN_BIDS_KEY, mergeKnownBids(knownBids, runBids));
+      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
       await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, {});
       await saveUnfinished(true);
       let recheck;

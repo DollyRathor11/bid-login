@@ -6,7 +6,6 @@ import { bunchAdminPath } from "../../utils/bunchNavigation";
 const API = import.meta.env.VITE_API_URL;
 const PAGE_SIZE = 10;
 const TABS = [
-  { key: "all", label: "All", color: "text-blue-600", badge: "bg-blue-100 text-blue-700" },
   { key: "pending", label: "Pending", icon: "⌛", color: "text-amber-600", badge: "bg-amber-100 text-amber-700" },
   { key: "re-analyze", label: "Re-Analyze", icon: "⚠", color: "text-rose-600", badge: "bg-rose-100 text-rose-700" },
   { key: "approved", label: "Approved", icon: "✓", color: "text-emerald-600", badge: "bg-emerald-100 text-emerald-700" },
@@ -18,7 +17,7 @@ const PRODUCT_LABELS = { ...Object.fromEntries(PRODUCTS), ups: "UPS", multifunct
 export default function AllBidsApproval() {
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const activeTab = TABS.find(tab => tab.key === (params.get("status") || "pending")) || TABS[1];
+  const activeTab = TABS.find(tab => tab.key === params.get("status")) || TABS[0];
   const productFilter = params.get("product") || "all";
   const userFilter = params.get("user") || "";
   const analyserFilter = params.get("analyser") || "";
@@ -97,7 +96,7 @@ export default function AllBidsApproval() {
           return;
         }
         const lists = await Promise.all(PRODUCTS.filter(([key]) => productFilter === key).map(async ([key, label]) => {
-          const filtered = userFilter || analyserFilter || activeTab.key === "all";
+          const filtered = userFilter || analyserFilter;
           const url = filtered ? `${API}/admin/dashboard/${key}/bids/?${filters}` : `${API}/${key}-bids/list/?status=${activeTab.key}&role=admin`;
           const response = await fetch(url, options);
           if (!response.ok) throw new Error(`Unable to load ${activeTab.label} ${label} bids.`);
