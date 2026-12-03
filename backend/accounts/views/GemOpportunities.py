@@ -21,7 +21,7 @@ from .GemOpportunityCleanup import (
 from .GemOpportunityRules import classify_opportunity_item, clean_opportunity_item
 
 
-SUPPORTED_PRODUCT_TYPES = {"desktop", "workstation", "toner", "printer", "aio", "a3_mfp"}
+SUPPORTED_PRODUCT_TYPES = {"desktop", "workstation", "toner", "printer", "aio", "a3_mfp", "other"}
 OPPORTUNITY_MANAGEMENT_ROLES = {"admin", "management"}
 
 
@@ -114,7 +114,10 @@ def gem_bid_opportunities(request):
             row for row in rows[:5000]
             if valid_opportunity_dates(
                 row.bid_date, row.end_date, now,
-                day_limit_product(classify_opportunity_item(row.product_name, row.schedule_wise), row.product_type),
+                day_limit_product(
+                    classify_opportunity_item(row.product_name, row.schedule_wise, row.product_type == "other"),
+                    row.product_type,
+                ),
             )
         ]
         return JsonResponse({"results": [_data(row) for row in visible]})
@@ -182,7 +185,9 @@ def gem_bid_opportunities(request):
         if not re.fullmatch(r"GEM/\d{4}/B/\d+", bid_no):
             rejections.append({"bid_no": bid_no, "reason": "invalid_bid_no"})
             continue
-        classification = classify_opportunity_item(product_name, item.get("schedule_wise") is True)
+        classification = classify_opportunity_item(
+            product_name, item.get("schedule_wise") is True, item.get("selected_category_scan") is True
+        )
         provided_product_type = str(item.get("product_type") or "").strip()
         if (
             not classification
@@ -210,12 +215,12 @@ def gem_bid_opportunities(request):
         # quantity rule applies to it, not even a readable quantity.
         if classification["is_bunch"] or product_type == "a3_mfp":
             min_quantity = 0
-        elif classification["category_keys"] == ["aio_personal_computers"]:
+        elif product_type == "other" or classification["category_keys"] == ["aio_personal_computers"]:
             min_quantity = 1
         else:
             min_quantity = 1 if product_type in NO_MINIMUM_QUANTITY_PRODUCTS else MINIMUM_QUANTITY
         if type(quantity) is not int or quantity < min_quantity:
-            reason = "minimum_quantity_1" if classification["category_keys"] == ["aio_personal_computers"] else "minimum_quantity_5"
+            reason = "minimum_quantity_1" if min_quantity == 1 else "minimum_quantity_5"
             rejections.append({"bid_no": bid_no, "reason": reason})
             continue
         existing = GemBidOpportunity.objects.filter(bid_no=bid_no).first()

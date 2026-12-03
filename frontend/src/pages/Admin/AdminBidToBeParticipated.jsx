@@ -31,7 +31,12 @@ export default function AdminBidToBeParticipated() {
     schedule_bid: "Schedule Bids",
   };
   const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
-  const itemTypes = itemOrder;
+  const dynamicItemLabels = new Map();
+  for (const row of rows) {
+    const category = itemCategory(row);
+    if (category.startsWith("gem:")) dynamicItemLabels.set(category, row.product_name);
+  }
+  const itemTypes = [...itemOrder, ...dynamicItemLabels.keys()];
   const filteredRows = itemFilter === "all"
     ? rows
     : rows.filter((row) => itemCategory(row) === itemFilter);
@@ -218,7 +223,7 @@ export default function AdminBidToBeParticipated() {
             className="min-w-48 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500">
             <option value="all">All Items ({rows.length})</option>
             {itemTypes.map((type) => <option key={type} value={type}>
-              {itemLabels[type] || type} ({rows.filter((row) => itemCategory(row) === type).length})
+              {itemLabels[type] || dynamicItemLabels.get(type)} ({rows.filter((row) => itemCategory(row) === type).length})
             </option>)}
           </select>
         </div>

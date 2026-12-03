@@ -33,6 +33,10 @@ export const itemCategory = (row) => {
   // A3 MFP alone has no rule but location, PAC Only included.
   const singleA3 = categories.length === 1 && A3_PATTERNS.some(([, pattern]) => pattern.test(categories[0]));
   if (!singleA3 && /(?:\(\s*PAC\s*Only\s*\)|\bPAC\s*Only\b)/i.test(raw)) return "other";
+  if (row.product_type === "other" && categories.length) {
+    if (categories.length > 1) return row.schedule_wise ? "schedule_bid" : "bunch_bid";
+    return "gem:" + categories[0].replace(/\s+/g, " ").toLowerCase();
+  }
   const matched = categories.map((category) => [...CATEGORY_PATTERNS, ...A3_PATTERNS].find(([, pattern]) => pattern.test(category))?.[0]);
   // A schedule-wise bunch (GeM item wise evaluation, read by the extension)
   // needs only one of our items; its other items are not mandatory.
