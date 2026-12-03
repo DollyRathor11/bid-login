@@ -34,7 +34,7 @@ function retentionResult(valueExpression, referenceExpression) {
   return context;
 }
 
-function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, validityDays = 90, address = "Test Address 1", selectedCategoryScan = false) {
+function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, validityDays = 90, address = "Test Address 1", selectedCategoryScan = []) {
   const dateStart = source.indexOf("function dateFrom");
   const dateEnd = source.indexOf("function productType", dateStart);
   const parserStart = source.indexOf("const OPPORTUNITY_PRODUCTS");
@@ -69,13 +69,31 @@ function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, va
 }
 
 test("a selected GeM category is saved using its own name", () => {
-  const result = opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 90, "Test Address", true);
+  const result = opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 90, "Test Address", ["Office Chair (V3)"]);
   assert.equal(result.eligible, true);
   assert.equal(result.product_name, "Office Chair (V3)");
   assert.equal(result.product_type, "other");
   assert.equal(result.selected_category_scan, true);
   assert.equal(opportunityResult("Office Chair (V3) (Q2)").reject, "product");
-  assert.equal(opportunityResult("Entry and Mid Level Desktop Computer (Q2)", "Total Quantity 1", 0, 90, "Test Address", true).reject, "quantity");
+  assert.equal(opportunityResult("Entry and Mid Level Desktop Computer (Q2)", "Total Quantity 1", 0, 90, "Test Address", ["Entry And Mid Level Desktop Co..."]).reject, "quantity");
+});
+
+test("selected category scan rejects unchecked variants and mixed-category bids", () => {
+  const selected = ["All In One PC", "Computer Printers"];
+  const check = (name) => opportunityResult(name, "", 0, 90, "Test Address", selected);
+  assert.equal(check("All In One PC (Q2)").eligible, true);
+  assert.equal(check("All In One PC (V2) (Q2)").reject, "unselected_category");
+  assert.equal(check("All In One Personal Computers (Q2)").reject, "unselected_category");
+  assert.equal(check("All In One PC (Q2), Laptop (Q2)").reject, "unselected_category");
+  assert.equal(check("All In One PC (Q2), Computer Printers (Q2)").eligible, true);
+});
+
+test("a confirmed GeM category filter can scan its results when only the selection count is readable", () => {
+  const result = opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 90, "Test Address", null);
+  assert.equal(result.eligible, true);
+  assert.equal(result.product_name, "Office Chair (V3)");
+  assert.equal(result.selected_category_scan, true);
+  assert.equal(opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 130, "Test Address", null).reject, "over120");
 });
 
 test("reads both known and new category names from checked GeM options", () => {
@@ -374,9 +392,9 @@ test("opportunity scan stops after two pages of already-read bids and skips read
   const start = source.indexOf("async function scanOpportunityPages");
   const end = source.indexOf("async function waitForBidCards", start);
   const scan = source.slice(start, end);
-  assert.match(scan, /const latestFirst = await applyOpportunityFilters\(\)/);
+  assert.match(scan, /const latestFirst = selectedCategories \? await applyOpportunityFilters\(\) : false/);
   assert.match(scan, /latestFirst && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
-  assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card, true)"));
+  assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card, selectedCategories)"));
   assert.match(scan, /if \(knownBids\[bidNo\] \|\| runBids\[bidNo\]\) continue;/);
   // Only a completed scan may mark its bids as known.
   assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf('"complete"'));

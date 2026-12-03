@@ -2190,7 +2190,18 @@
     }).filter(Boolean);
   }
 
-  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0, cardItemName = "", selectedCategoryScan = false) {
+  function matchesSelectedOpportunityCategory(category, selectedCategories) {
+    const normalize = (value) => value.trim().toLowerCase().replace(/\s+/g, " ").replace(/\s*\(\s*v(\d+)\s*\)/g, " (v$1)");
+    const name = normalize(category);
+    return selectedCategories.some((selected) => {
+      const label = normalize(selected);
+      const prefix = label.replace(/\s*(?:\.\.\.|…)$/, "");
+      return prefix === label ? name === label : prefix.length >= 8 && name.startsWith(prefix);
+    });
+  }
+
+  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0, cardItemName = "", selectedCategories = []) {
+    const selectedCategoryScan = selectedCategories === null || selectedCategories.length > 0;
     const flat = String(raw || "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
     const bounded = (start, end) => flat.match(new RegExp(`${start}\\s*:?\\s*(.+?)(?=${end})`, "i"))?.[1]?.trim() || "";
     const quantity = Number(flat.match(/\bTotal\s+Quantity\s*:?\s*(\d+)\b/i)?.[1]
@@ -2208,6 +2219,9 @@
       .replace(/\s*,\s*/g, ", ")
       .trim().replace(/^,|,$/g, "").trim();
     const categories = cleanItemName.split(/\s*,\s*/).map((value) => value.trim()).filter(Boolean);
+    if (selectedCategories?.length && categories.some((category) => !matchesSelectedOpportunityCategory(category, selectedCategories))) {
+      return { reject: "unselected_category" };
+    }
     const isBunch = categories.length > 1;
     // A3 MFP alone follows no rule except delivery in Uttar Pradesh: no PAC,
     // quantity, blocked-location or 120-day rule.
@@ -2340,7 +2354,7 @@
     try { return new URL(link.getAttribute("href"), location.href).href; } catch { return ""; }
   }
 
-  async function opportunityFromBidDetail(bidNo, card, selectedCategoryScan = false) {
+  async function opportunityFromBidDetail(bidNo, card, selectedCategories = []) {
     const url = bidDetailUrl(bidNo, card);
     if (!url || !/^https:\/\/[^/]*gem\.gov\.in\//i.test(url)) return { reject: "detail" };
     const cardStartDate = opportunityCardStartDate(card);
@@ -2361,14 +2375,15 @@
       throw error;
     }
     if (!response.detailText) return { reject: "detail" };
+    const selectedCategoryScan = selectedCategories === null || selectedCategories.length > 0;
     let opportunity = selectedCategoryScan
-      ? opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), "", true)
+      ? opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), "", selectedCategories)
       : opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card));
     if (opportunity.reject === "product") {
       const cardItemName = text(card).match(/\bItems?\s*:\s*(.+?)\s*\bQuantity\s*:/i)?.[1]?.trim() || "";
       if (cardItemName && !/(?:\.\.\.|…)$/.test(cardItemName)
           && (selectedCategoryScan || cardItemName.toLowerCase() === AIO_PERSONAL_COMPUTERS_NAME)) {
-        opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), cardItemName, selectedCategoryScan);
+        opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), cardItemName, selectedCategories);
       }
     }
     if (opportunity?.eligible) {
@@ -2624,13 +2639,40 @@
     return sortedAutomatically;
   }
 
-  function categorySelectContainer() {
-    const heading = [...document.querySelectorAll("div, span, label, p")]
+  function categoryHeading() {
+    return [...document.querySelectorAll("div, span, label, p, h3, h4, h5, h6")]
       .filter(visible).find((node) => /^by\s+category\s*:?$/i.test(text(node)));
+  }
+
+  function categoryToggleNearHeading(heading) {
     if (!heading) return null;
+    const label = heading.getBoundingClientRect();
+    return [...document.querySelectorAll("button, [role=button], [role=combobox], .dropdown-toggle, [aria-haspopup], [ng-click], [data-ng-click]")]
+      .filter(visible)
+      .filter((node) => {
+        const bounds = node.getBoundingClientRect();
+        return bounds.top >= label.bottom - 4 && bounds.top <= label.bottom + 70
+          && Math.abs(bounds.left - label.left) <= 40;
+      })
+      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] || null;
+  }
+
+  function categorySelectContainer() {
+    const heading = categoryHeading();
+    if (!heading) return null;
+    const toggle = categoryToggleNearHeading(heading);
+    if (toggle) {
+      return toggle.closest(".ui-select-container, .multiSelect, .dropdown-multiselect, [class*=multiselect]")
+        || toggle.parentElement;
+    }
     const candidates = [...document.querySelectorAll(
       ".ui-select-container, .multiSelect, .dropdown-multiselect, [class*=multiselect]"
     )].filter(visible);
+    for (let section = heading.parentElement; section; section = section.parentElement) {
+      const categories = candidates.filter((candidate) => section.contains(candidate)
+        && candidate.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 4);
+      if (categories.length) return categories[0];
+    }
     const noneSelected = [...document.querySelectorAll("button, [role=button], a")]
       .filter(visible).find((node) => /^none\s+selected$/i.test(text(node)));
     if (noneSelected) {
@@ -2674,7 +2716,13 @@
   function selectedOpportunityCategories(includeAll = false) {
     const container = categorySelectContainer();
     if (!container) return [];
-    const labels = [...container.querySelectorAll('input[type="checkbox"]:checked')]
+    const checkedSelector = 'input[type="checkbox"]:checked';
+    const checked = [...container.querySelectorAll(checkedSelector)];
+    if (includeAll && !checked.length && typeof document !== "undefined") {
+      const menus = [...document.querySelectorAll(".checkBoxContainer")].filter(visible);
+      if (menus.length === 1) checked.push(...menus[0].querySelectorAll(checkedSelector));
+    }
+    const labels = checked
       .map((input) => {
         const option = input.closest(".multiSelectItem, li, label, [role=option]") || input.parentElement;
         return includeAll
@@ -2699,13 +2747,23 @@
     const selected = selectedOpportunityCategories(true);
     if (selected.length) return selected;
     const container = categorySelectContainer();
-    const toggle = [...(container?.querySelectorAll(
+    const toggle = categoryToggleNearHeading(categoryHeading()) || [...(container?.querySelectorAll(
       ".ui-select-toggle, .ui-select-match, [role=combobox], button, a"
     ) || [])].find(visible);
     if (!toggle || /^none\s+selected$/i.test(text(toggle))) return [];
-    activateControl(toggle);
-    await sleep(400);
-    return selectedOpportunityCategories(true);
+    const menuSelector = ".checkBoxContainer, .ui-select-choices, .dropdown-menu";
+    if (toggle.getAttribute("aria-expanded") !== "true"
+        && ![...(container?.querySelectorAll(menuSelector) || [])].some(visible)) activateControl(toggle);
+    const deadline = Date.now() + 2000;
+    while (Date.now() < deadline) {
+      await sleep(200);
+      const checked = selectedOpportunityCategories(true);
+      if (checked.length) return checked;
+    }
+    const label = text(toggle);
+    if (/^[1-9]\d*\s+selected\b/i.test(label)) return null;
+    if (!label || /^(?:(?:0|all|none)\s+selected\b|(?:please\s+)?select\b)/i.test(label)) return [];
+    return [toggle.getAttribute("title") || label];
   }
 
   async function selectOpportunityCategories(queries, includeAll = false) {
@@ -2794,7 +2852,7 @@
     // Older saved states carry a single categoryQuery.
     let categoryQueries = resume?.categoryQueries || (resume?.categoryQuery ? [resume.categoryQuery] : []);
     const rejected = {
-      product: 0, bunch: 0, quantity: 0, quantity_unread: 0, pac: 0, location: 0, date: 0, expired: 0, over120: 0, inkjet: 0, detail: 0, api: 0,
+      product: 0, unselected_category: 0, bunch: 0, quantity: 0, quantity_unread: 0, pac: 0, location: 0, date: 0, expired: 0, over120: 0, inkjet: 0, detail: 0, api: 0,
       ...(resume?.rejected || {}),
     };
     const apiReasons = {};
@@ -2832,12 +2890,12 @@
         : "Preparing the manually selected GeM category...", { page, saved, checked });
       // An earlier scan of the same categories that never finished keeps its
       // read bids; this scan jumps to where it stopped (see below).
-      if (!categoryQueries.length) categoryQueries = await readTickedOpportunityCategories();
-      const selectedCategories = currentCategoryQueries();
-      if (!selectedCategories.length) throw new Error("Tick at least one product in GeM's By Category filter before scanning.");
-      const categoryKey = "selected:" + JSON.stringify([...selectedCategories].sort());
+      const selectedCategories = categoryQueries.length ? categoryQueries : await readTickedOpportunityCategories();
+      if (selectedCategories && !selectedCategories.length) throw new Error("Select products in GeM's By Category filter, then click Scan Bid To Be Participated on that GeM tab.");
+      categoryQueries = selectedCategories || [];
+      const categoryKey = selectedCategories ? "checked-products:" + JSON.stringify([...selectedCategories].sort()) : "";
       const knownBidsKey = OPPORTUNITY_KNOWN_BIDS_KEY + ":" + categoryKey;
-      const knownBids = await storedBidMap(knownBidsKey);
+      const knownBids = categoryKey ? await storedBidMap(knownBidsKey) : {};
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);
       const unfinished = !resume && categoryKey && unfinishedScans[categoryKey]
         && Date.now() - Number(unfinishedScans[categoryKey].savedAt || 0) < OPPORTUNITY_UNFINISHED_TTL_MS
@@ -2862,7 +2920,7 @@
         if (!remove) scans[categoryKey] = { page: Math.max(page + 1, jumpTarget), bids: runBids, savedAt: now };
         await storeBidMap(OPPORTUNITY_UNFINISHED_KEY, scans);
       };
-      const latestFirst = await applyOpportunityFilters();
+      const latestFirst = selectedCategories ? await applyOpportunityFilters() : false;
       if (resume && categoryQueries.length) {
         await progress("running", `Selecting GeM categories again: ${categoryQueries.join(", ")}...`, { page, saved, checked });
         await selectOpportunityCategories(categoryQueries, true);
@@ -2963,7 +3021,7 @@
             cardRejected += 1;
           } else {
             await progress("running", `Opening ${bidNo} to verify full bid details...`, { page, saved, checked });
-            row = await opportunityFromBidDetail(bidNo, card, true);
+            row = await opportunityFromBidDetail(bidNo, card, selectedCategories);
           }
           if (row?.eligible) {
             const corrigendum = await corrigendumFor(bidNo, card);
@@ -3024,7 +3082,7 @@
         page += 1;
         serverRecoveryAttempts = 0;
       }
-      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
+      if (categoryKey) await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
       await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, {});
       await saveUnfinished(true);
       let recheck;

@@ -838,7 +838,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       }
       probes.sort((a, b) => (b.cardCount - a.cardCount) || (Number(b.visible) - Number(a.visible)));
       const activeProbe = probes.find((item) => item.tab.id === activeSellerTab?.id);
-      const tab = activeProbe?.cardCount > 0 ? activeSellerTab : probes[0]?.tab;
+      const tab = activeProbe && (opportunityScan || activeProbe.cardCount > 0) ? activeSellerTab : probes[0]?.tab;
       if (!tab?.id) {
         throw new Error("Open Seller Bid List from the logged-in GeM Bids menu, then click Sync. Your current tab was not redirected.");
       }
