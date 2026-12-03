@@ -100,14 +100,18 @@ const ADMIN_DASHBOARD_API_MAP = {
 
 const PIE_COLORS = ["#f59e0b", "#10b981", "#ef4444", "#7f1d1d"];
 
+class AdminDashboardAuthError extends Error {}
+
 const fetchDashboard = async (product, endpoint, params = "", options = {}) => {
   const query = new URLSearchParams(params);
   if (product === "all" || product === "bunch") {
     if (product === "all") query.set("scope", "all");
     const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+    if (!token) throw new AdminDashboardAuthError("Admin sign-in required");
     const response = await fetch(`${ADMIN_API}/dashboard/bunch/?${query}`, {
       ...options, headers: { Authorization: `Bearer ${token}` },
     });
+    if (response.status === 401) throw new AdminDashboardAuthError("Admin sign-in required");
     if (!response.ok) throw new Error("Unable to load the bid dashboard");
     return (await response.json())[endpoint];
   }
@@ -175,6 +179,7 @@ const AdminHome = () => {
   const bunchFilters = state?.bunchFilters;
   const [selectedProduct, setSelectedProduct] = useState(BID_PRODUCTS.find(product => product.key === (bunchFilters ? "bunch" : "all")));
   const [dropOpen, setDropOpen] = useState(false);
+  const [signInRequired, setSignInRequired] = useState(false);
   const productDropdownRef = useRef(null);
   
     const [analysers, setAnalysers] = useState([]);
@@ -277,6 +282,7 @@ const AdminHome = () => {
       if (selectedUser) params.set("user", selectedUser);
       const d = await fetchDashboard(selectedProduct.key, "stats", params);
       if (requestId !== statsRequest.current) return;
+      setSignInRequired(false);
         setStats({
           totalBids: d.total ?? null,
           pending: d.pending ?? null,
@@ -287,6 +293,10 @@ const AdminHome = () => {
     } catch (err) {
       if (requestId !== statsRequest.current) return;
       setStats({ totalBids: null, pending: null, approved: null, reAnalyze: null });
+      if (err instanceof AdminDashboardAuthError) {
+        setSignInRequired(true);
+        return;
+      }
       console.error("Admin stats error:", err);
     } finally {
       if (requestId === statsRequest.current) setStatsLoading(false);
@@ -340,7 +350,9 @@ const AdminHome = () => {
         setBidUsers(data.users || []);
       })
       .catch(error => {
-        if (error.name !== "AbortError") console.error("Dashboard participants error:", error);
+        if (error.name !== "AbortError" && !(error instanceof AdminDashboardAuthError)) {
+          console.error("Dashboard participants error:", error);
+        }
       });
     return () => controller.abort();
   }, [selectedProduct.key]);
@@ -369,6 +381,11 @@ const AdminHome = () => {
 
   return (
     <div className="space-y-6">
+      {signInRequired && <div role="alert" className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <span>Sign in again to load the admin bid dashboard.</span>
+        <button type="button" onClick={() => navigate("/", { replace: true })}
+          className="rounded-md bg-blue-600 px-3 py-1.5 font-semibold text-white">Sign in</button>
+      </div>}
       {}
       <div className="flex flex-wrap items-center justify-start gap-4">
         {}

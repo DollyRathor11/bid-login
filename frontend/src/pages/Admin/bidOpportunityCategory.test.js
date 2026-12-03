@@ -3,6 +3,11 @@ import assert from "node:assert/strict";
 
 import { itemCategory } from "./bidOpportunityCategory.js";
 
+test("uses the GeM name to filter a saved custom category", () => {
+  assert.equal(itemCategory({ product_name: "Office Chair (V3)", product_type: "other" }), "gem:office chair (v3)");
+  assert.equal(itemCategory({ product_name: "Office Chair (V3), Laptop", product_type: "other" }), "bunch_bid");
+});
+
 test("shows a bunch of only our categories and UPS as Bunch Bid", () => {
   assert.equal(itemCategory({
     product_type: "aio",
