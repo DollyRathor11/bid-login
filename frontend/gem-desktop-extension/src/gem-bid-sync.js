@@ -362,7 +362,7 @@
   // and PDF are not downloaded: an item that is none of our products (or,
   // inside a bunch, not a UPS either), or a single item below its minimum
   // quantity. Anything unclear returns "" and is decided from the detail.
-  function opportunityCardReject(card, selectedCategoryScan = false) {
+  function opportunityCardReject(card) {
     const itemsText = text(card).match(/\bItems?\s*:\s*(.+?)\s*\bQuantity\s*:/i)?.[1] || "";
     const items = itemsText.split(/\s*,\s*/)
       .map((item) => item.replace(/\s*\(Q\d+\)\s*/gi, " ").replace(/\s*(?:\.\.\.|…)\s*$/, "").replace(/\s+/g, " ").trim())
@@ -384,12 +384,10 @@
     // evaluation), where its other items do not matter; only the bid's PDF
     // tells, so it is decided from the detail. A bunch with none of our
     // products (UPS alone is not one) is rejected here.
-    if (isBunch) return selectedCategoryScan || products.some((product) => product && product !== "ups") ? "" : "product";
-    if (selectedCategoryScan && !OPPORTUNITY_PRODUCTS.some(([, pattern]) => pattern.test(items[0]))) return "";
+    if (isBunch) return products.some((product) => product && product !== "ups") ? "" : "product";
     if (products.some((product) => !product)) return "product";
     const quantity = opportunityCardQuantity(card);
-    if (quantity > 0 && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(products[0])
-        && !AIO_PERSONAL_COMPUTERS_NAME.startsWith(items[0].toLowerCase())) return "quantity";
+    if (quantity > 0 && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(products[0])) return "quantity";
     return "";
   }
 
@@ -2107,7 +2105,8 @@
   const OPPORTUNITY_PRODUCTS = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
-    ["aio", /^all\s+in\s+one\s+(?:pc(?:\s*\(v2\))?|personal\s+computers)$/i],
+    ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
+    ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
     ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
@@ -2123,7 +2122,7 @@
     ["ups", /^line\s+interactive\s+ups\s+with\s+avr\s*\(v2\)$/i],
     ["ups", /^online\s+ups\s*\(\s*(?:≤|<=|&le;|<|\?|�)\s*10\s*kva\s*\)\s+with(?:out)?\s+battery\s+conforming\s+to\s+is\s+16242\s*\(\s*part\s+1\s*\)$/i],
   ];
-  const AIO_PERSONAL_COMPUTERS_NAME = "all in one personal computers";
+  const AIO_PERSONAL_COMPUTERS = "All In One Personal Computers";
   const OPPORTUNITY_CATEGORIES = [
     ["Entry/Mid Desktop", "Entry and Mid Level Desktop", /entry\s+and\s+mid.*desktop/i],
     ["High-End Desktop", "High End Desktop", /high\s+end.*desktop/i],
@@ -2131,7 +2130,7 @@
     ["Printer", "A4 and Legal Size Multifunction Printer", /a4\s+and\s+legal\s+size\s+multifunction\s+printer/i],
     ["Toner", "Toner Cartridges / Ink Cartridges", /toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["AIO", "All in One PC", /all\s+in\s+one\s+pc/i],
-    ["AIO", "All In One Personal Computers", /all\s+in\s+one\s+personal\s+computers\b/i],
+    ["AIO", AIO_PERSONAL_COMPUTERS, /^all\s+in\s+one\s+personal\s+computers$/i],
     ["A3 MFP", "A3 Size Multifunction Printer", /a3\s+size\s+multifunction\s+printer/i],
   ];
 
@@ -2169,7 +2168,8 @@
   const SCHEDULE_ITEM_NAMES = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+desktop\s+computer/i],
     ["desktop", /^high\s+end\s+desktop\s+computer/i],
-    ["aio", /^all\s+in\s+one\s+(?:pc|personal\s+computers\b)/i],
+    ["aio", /^all\s+in\s+one\s+pc/i],
+    ["aio", /^all\s+in\s+one\s+personal\s+computers\b/i],
     ["workstation", /^fixed\s+computer\s+workstation/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["printer", /^a4\s+and\s+legal\s+size\s+multifunction\s+printer\s*\(\s*mfp\s*\)/i],
@@ -2190,18 +2190,7 @@
     }).filter(Boolean);
   }
 
-  function matchesSelectedOpportunityCategory(category, selectedCategories) {
-    const normalize = (value) => value.trim().toLowerCase().replace(/\s+/g, " ").replace(/\s*\(\s*v(\d+)\s*\)/g, " (v$1)");
-    const name = normalize(category);
-    return selectedCategories.some((selected) => {
-      const label = normalize(selected);
-      const prefix = label.replace(/\s*(?:\.\.\.|…)$/, "");
-      return prefix === label ? name === label : prefix.length >= 8 && name.startsWith(prefix);
-    });
-  }
-
-  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0, cardItemName = "", selectedCategories = []) {
-    const selectedCategoryScan = selectedCategories === null || selectedCategories.length > 0;
+  function opportunityFromText(bidNo, raw, cardStartDate = "", cardQuantity = 0) {
     const flat = String(raw || "").replace(/[\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
     const bounded = (start, end) => flat.match(new RegExp(`${start}\\s*:?\\s*(.+?)(?=${end})`, "i"))?.[1]?.trim() || "";
     const quantity = Number(flat.match(/\bTotal\s+Quantity\s*:?\s*(\d+)\b/i)?.[1]
@@ -2210,8 +2199,7 @@
     const itemName = bounded(
       "Item\\s+Category",
       "(?:Minimum\\s+Average|Years?\\s+of\\s+Past|MSE\\s+Relaxation|Startup\\s+Relaxation|Bidder\\s+Turnover|$)"
-    ) || (selectedCategoryScan || cardItemName.toLowerCase() === AIO_PERSONAL_COMPUTERS_NAME ? cardItemName : "")
-      || bounded(selectedCategoryScan ? "\\bItems?\\s*:" : "Items?", "(?:Quantity|Department|Start\\s+Date|End\\s+Date|$)");
+    ) || bounded("Items?", "(?:Quantity|Department|Start\\s+Date|End\\s+Date|$)");
     const englishItemName = itemName.split(/[\u0900-\u097f]/, 1)[0];
     const qMarkers = [...englishItemName.matchAll(/\(Q\d+\)/gi)];
     const cleanItemName = (qMarkers.length ? englishItemName.slice(0, qMarkers.at(-1).index + qMarkers.at(-1)[0].length) : englishItemName)
@@ -2219,9 +2207,6 @@
       .replace(/\s*,\s*/g, ", ")
       .trim().replace(/^,|,$/g, "").trim();
     const categories = cleanItemName.split(/\s*,\s*/).map((value) => value.trim()).filter(Boolean);
-    if (selectedCategories?.length && categories.some((category) => !matchesSelectedOpportunityCategory(category, selectedCategories))) {
-      return { reject: "unselected_category" };
-    }
     const isBunch = categories.length > 1;
     // A3 MFP alone follows no rule except delivery in Uttar Pradesh: no PAC,
     // quantity, blocked-location or 120-day rule.
@@ -2251,10 +2236,8 @@
     // categories) a UPS category is allowed too, and in a schedule-wise bunch
     // any category. A bunch needs at least one of our products and is filed
     // under the first one.
-    const knownProduct = matchedProducts.find((match) => match && match[0] !== "ups");
-    const hasUnknownCategory = matchedProducts.some((match) => !match);
-    const product = selectedCategoryScan && (hasUnknownCategory || !knownProduct) ? ["other"] : knownProduct;
-    if (!categories.length || (!selectedCategoryScan && !scheduleWise && hasUnknownCategory) || !product) return { reject: "product" };
+    const product = matchedProducts.find((match) => match && match[0] !== "ups");
+    if (!categories.length || (!scheduleWise && matchedProducts.some((match) => !match)) || !product) return { reject: "product" };
     // A schedule-wise bid with only one item of ours follows the single-item
     // quantity rule on that item's schedule: 5 units, unless it is a product
     // with no minimum; its table unread, it is rejected like an unread
@@ -2262,7 +2245,7 @@
     // bunch, no quantity rule applies.
     const schedules = scheduleWise ? ourSchedules(flat) : [];
     const ourItemCount = matchedProducts.filter(Boolean).length;
-    if (scheduleWise && ourItemCount === 1 && product[0] !== "other" && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])) {
+    if (scheduleWise && ourItemCount === 1 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])) {
       const ownQuantity = schedules.find((schedule) => schedule.product === product[0])?.quantity || 0;
       if (!ownQuantity) return { reject: "quantity_unread" };
       if (ownQuantity < 5) return { reject: "quantity" };
@@ -2270,10 +2253,9 @@
     // No quantity rule applies to a bunch, which lists a quantity per item
     // (often 1 each). A single item whose quantity could not be read is
     // rejected rather than risk saving a small one; bids below 5 units are
-    // not received, except for the categories that allow smaller quantities.
+    // not received, except Printer and Workstation.
     if (!isBunch && !isA3 && !quantity) return { reject: "quantity_unread" };
-    if (!isBunch && quantity < 5 && product[0] !== "other" && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])
-        && cleanItemName.toLowerCase().replace(/\s+/g, " ") !== AIO_PERSONAL_COMPUTERS_NAME) return { reject: "quantity" };
+    if (!isBunch && quantity < 5 && !NO_MINIMUM_QUANTITY_PRODUCTS.has(product[0])) return { reject: "quantity" };
     // Bunch bids too: a printer anywhere in the bid is checked.
     if (matchedProducts.some((match) => match?.[0] === "printer") && inkjetOnlyPrinter(flat)) return { reject: "inkjet" };
     const deliveryText = bounded(
@@ -2313,7 +2295,7 @@
     if (!endTime && !validityDays) return { reject: "date" };
     // A bunch is free of the day limit only when every product in it is.
     if (
-      (product[0] === "other" || matchedProducts.some((match) => match && match[0] !== "ups" && !NO_DAY_LIMIT_PRODUCTS.has(match[0])))
+      matchedProducts.some((match) => match && match[0] !== "ups" && !NO_DAY_LIMIT_PRODUCTS.has(match[0]))
       && (validityDays > 120 || (endTime && endTime - Date.now() > 120 * 86400000))
     ) return { reject: "over120" };
     // The seller-list card is the authoritative current Start Date, including
@@ -2335,7 +2317,6 @@
       end_date: endDate,
       product_name: cleanItemName.slice(0, 500),
       product_type: product[0],
-      ...(selectedCategoryScan ? { selected_category_scan: true } : {}),
       is_bunch: isBunch,
       schedule_wise: scheduleWise,
       // A schedule-wise bid counts only our own schedules, when its table was read.
@@ -2354,7 +2335,7 @@
     try { return new URL(link.getAttribute("href"), location.href).href; } catch { return ""; }
   }
 
-  async function opportunityFromBidDetail(bidNo, card, selectedCategories = []) {
+  async function opportunityFromBidDetail(bidNo, card) {
     const url = bidDetailUrl(bidNo, card);
     if (!url || !/^https:\/\/[^/]*gem\.gov\.in\//i.test(url)) return { reject: "detail" };
     const cardStartDate = opportunityCardStartDate(card);
@@ -2375,17 +2356,7 @@
       throw error;
     }
     if (!response.detailText) return { reject: "detail" };
-    const selectedCategoryScan = selectedCategories === null || selectedCategories.length > 0;
-    let opportunity = selectedCategoryScan
-      ? opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), "", selectedCategories)
-      : opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card));
-    if (opportunity.reject === "product") {
-      const cardItemName = text(card).match(/\bItems?\s*:\s*(.+?)\s*\bQuantity\s*:/i)?.[1]?.trim() || "";
-      if (cardItemName && !/(?:\.\.\.|…)$/.test(cardItemName)
-          && (selectedCategoryScan || cardItemName.toLowerCase() === AIO_PERSONAL_COMPUTERS_NAME)) {
-        opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card), cardItemName, selectedCategories);
-      }
-    }
+    const opportunity = opportunityFromText(bidNo, response.detailText, cardStartDate, opportunityCardQuantity(card));
     if (opportunity?.eligible) {
       opportunity.pdf_url = url;
       // Prefer the card's End Date: after a corrigendum it is the current one.
@@ -2639,40 +2610,13 @@
     return sortedAutomatically;
   }
 
-  function categoryHeading() {
-    return [...document.querySelectorAll("div, span, label, p, h3, h4, h5, h6")]
-      .filter(visible).find((node) => /^by\s+category\s*:?$/i.test(text(node)));
-  }
-
-  function categoryToggleNearHeading(heading) {
-    if (!heading) return null;
-    const label = heading.getBoundingClientRect();
-    return [...document.querySelectorAll("button, [role=button], [role=combobox], .dropdown-toggle, [aria-haspopup], [ng-click], [data-ng-click]")]
-      .filter(visible)
-      .filter((node) => {
-        const bounds = node.getBoundingClientRect();
-        return bounds.top >= label.bottom - 4 && bounds.top <= label.bottom + 70
-          && Math.abs(bounds.left - label.left) <= 40;
-      })
-      .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top)[0] || null;
-  }
-
   function categorySelectContainer() {
-    const heading = categoryHeading();
+    const heading = [...document.querySelectorAll("div, span, label, p")]
+      .filter(visible).find((node) => /^by\s+category\s*:?$/i.test(text(node)));
     if (!heading) return null;
-    const toggle = categoryToggleNearHeading(heading);
-    if (toggle) {
-      return toggle.closest(".ui-select-container, .multiSelect, .dropdown-multiselect, [class*=multiselect]")
-        || toggle.parentElement;
-    }
     const candidates = [...document.querySelectorAll(
       ".ui-select-container, .multiSelect, .dropdown-multiselect, [class*=multiselect]"
     )].filter(visible);
-    for (let section = heading.parentElement; section; section = section.parentElement) {
-      const categories = candidates.filter((candidate) => section.contains(candidate)
-        && candidate.getBoundingClientRect().top >= heading.getBoundingClientRect().bottom - 4);
-      if (categories.length) return categories[0];
-    }
     const noneSelected = [...document.querySelectorAll("button, [role=button], a")]
       .filter(visible).find((node) => /^none\s+selected$/i.test(text(node)));
     if (noneSelected) {
@@ -2713,23 +2657,31 @@
   // only says "5 selected", so the ticked options are read instead. With one
   // ticked GeM cuts the button text short ("Entry and Mid Lev..."), so a
   // shortened name is matched by its start.
-  function selectedOpportunityCategories(includeAll = false) {
+  function selectedOpportunityCategories() {
     const container = categorySelectContainer();
-    if (!container) return [];
-    const checkedSelector = 'input[type="checkbox"]:checked';
-    const checked = [...container.querySelectorAll(checkedSelector)];
-    if (includeAll && !checked.length && typeof document !== "undefined") {
-      const menus = [...document.querySelectorAll(".checkBoxContainer")].filter(visible);
-      if (menus.length === 1) checked.push(...menus[0].querySelectorAll(checkedSelector));
-    }
-    const labels = checked
-      .map((input) => {
-        const option = input.closest(".multiSelectItem, li, label, [role=option]") || input.parentElement;
-        return includeAll
-          ? (option?.getAttribute("title") || option?.querySelector("[title]")?.getAttribute("title") || text(option)).trim()
-          : text(option);
+    const labels = [...(container?.querySelectorAll('input[type="checkbox"]:checked') || [])]
+      .map((input) => text(input.closest(".multiSelectItem, li, label, [role=option]") || input.parentElement));
+    const toggle = [...(container?.querySelectorAll(".dropdown-toggle, .ui-select-toggle, [role=combobox], button") || [])]
+      .find(visible);
+    const personalName = AIO_PERSONAL_COMPUTERS.toLowerCase();
+    const isPersonalComputers = (label) => {
+      const normalized = label.toLowerCase();
+      const shortened = normalized.replace(/\s*(?:\.\.\.|\u2026)$/, "");
+      return normalized === personalName
+        || (shortened !== normalized && shortened.startsWith("all in one pers") && personalName.startsWith(shortened));
+    };
+    const heading = [...document.querySelectorAll("div, span, label, p, h3, h4, h5, h6")]
+      .find((node) => /^by\s+category\s*:?$/i.test(text(node)) && visible(node));
+    const headingBounds = heading?.getBoundingClientRect();
+    const personalToggle = headingBounds && [...document.querySelectorAll("button, [role=button], .dropdown-toggle, [role=combobox]")]
+      .some((node) => {
+        if (!isPersonalComputers(text(node)) || !visible(node)) return false;
+        const bounds = node.getBoundingClientRect();
+        return bounds.top >= headingBounds.bottom - 4 && bounds.top <= headingBounds.bottom + 70
+          && Math.abs(bounds.left - headingBounds.left) <= 40;
       });
-    if (includeAll) return [...new Set(labels.filter(Boolean))];
+    const includePersonalComputers = personalToggle || [...labels, text(toggle)].some(isPersonalComputers);
+    if (!container) return includePersonalComputers ? [AIO_PERSONAL_COMPUTERS] : [];
     labels.push(text(container));
     for (const node of [container, ...container.querySelectorAll("[title]")]) {
       if (node.getAttribute("title")) labels.push(node.getAttribute("title"));
@@ -2738,44 +2690,13 @@
       .map((label) => label.match(/^(.{8,}?)\s*(?:\.\.\.|…)/)?.[1].toLowerCase())
       .filter(Boolean);
     return OPPORTUNITY_CATEGORIES
-      .filter((entry) => labels.some((label) => entry[2].test(label))
-        || shortened.some((start) => entry[1].toLowerCase().startsWith(start)))
+      .filter((entry) => entry[1] === AIO_PERSONAL_COMPUTERS
+        ? includePersonalComputers
+        : labels.some((label) => entry[2].test(label)) || shortened.some((start) => entry[1].toLowerCase().startsWith(start)))
       .map((entry) => entry[1]);
   }
 
-  async function readTickedOpportunityCategories() {
-    const selected = selectedOpportunityCategories(true);
-    if (selected.length) return selected;
-    const container = categorySelectContainer();
-    const toggle = categoryToggleNearHeading(categoryHeading()) || [...(container?.querySelectorAll(
-      ".ui-select-toggle, .ui-select-match, [role=combobox], button, a"
-    ) || [])].find(visible);
-    if (!toggle || /^none\s+selected$/i.test(text(toggle))) return [];
-    const menuSelector = ".checkBoxContainer, .ui-select-choices, .dropdown-menu";
-    if (toggle.getAttribute("aria-expanded") !== "true"
-        && ![...(container?.querySelectorAll(menuSelector) || [])].some(visible)) activateControl(toggle);
-    const deadline = Date.now() + 2000;
-    while (Date.now() < deadline) {
-      await sleep(200);
-      const checked = selectedOpportunityCategories(true);
-      if (checked.length) return checked;
-    }
-    const label = text(toggle);
-    if (/^[1-9]\d*\s+selected\b/i.test(label)) return null;
-    if (!label || /^(?:(?:0|all|none)\s+selected\b|(?:please\s+)?select\b)/i.test(label)) return [];
-    return [toggle.getAttribute("title") || label];
-  }
-
-  async function selectOpportunityCategories(queries, includeAll = false) {
-    if (includeAll) {
-      for (const [index, name] of queries.entries()) {
-        const prefix = name.replace(/\s*(?:\.\.\.|…)$/, "");
-        const escaped = prefix.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
-        const ending = prefix === name ? "$" : "";
-        await selectOpportunityCategory(prefix, new RegExp("^" + escaped + ending, "i"), index === 0, true);
-      }
-      return;
-    }
+  async function selectOpportunityCategories(queries) {
     const categories = queries.map((query) => OPPORTUNITY_CATEGORIES.find((entry) => entry[1] === query));
     if (!categories.length || categories.some((category) => !category)) {
       throw new Error("Saved GeM category could not be restored.");
@@ -2785,7 +2706,7 @@
     }
   }
 
-  async function selectOpportunityCategory(query, pattern, clearFirst = true, matchTitle = false) {
+  async function selectOpportunityCategory(query, pattern, clearFirst = true) {
     const container = clearFirst ? await clearOpportunityCategory() : categorySelectContainer();
     if (!container) throw new Error("GeM By Category search control was not found.");
     const toggle = [...container.querySelectorAll(
@@ -2812,9 +2733,7 @@
       await sleep(300);
       const choice = [...document.querySelectorAll(
         ".ui-select-choices-row, .ui-select-choices li, [role=option], .multiSelectItem, .dropdown-menu li, .dropdown-menu a"
-      )].filter(visible).find((node) => pattern.test(text(node)) || (matchTitle && pattern.test(
-        node.getAttribute("title") || node.querySelector("[title]")?.getAttribute("title") || ""
-      )));
+      )].filter(visible).find((node) => pattern.test(text(node)));
       if (!choice) continue;
       const clickable = choice.querySelector("button, a, [role=option], label") || choice;
       await waitForGemRemoteActionSlot();
@@ -2852,14 +2771,14 @@
     // Older saved states carry a single categoryQuery.
     let categoryQueries = resume?.categoryQueries || (resume?.categoryQuery ? [resume.categoryQuery] : []);
     const rejected = {
-      product: 0, unselected_category: 0, bunch: 0, quantity: 0, quantity_unread: 0, pac: 0, location: 0, date: 0, expired: 0, over120: 0, inkjet: 0, detail: 0, api: 0,
+      product: 0, bunch: 0, quantity: 0, quantity_unread: 0, pac: 0, location: 0, date: 0, expired: 0, over120: 0, inkjet: 0, detail: 0, api: 0,
       ...(resume?.rejected || {}),
     };
     const apiReasons = {};
     // Read from the page until found, then kept: a reload clears GeM's
     // selection, so the saved list is what gets ticked again.
     const currentCategoryQueries = () => {
-      if (!categoryQueries.length) categoryQueries = selectedOpportunityCategories(true);
+      if (!categoryQueries.length) categoryQueries = selectedOpportunityCategories();
       return categoryQueries;
     };
     const resumeState = (resumePage = page, attempts = 0) => ({
@@ -2890,12 +2809,11 @@
         : "Preparing the manually selected GeM category...", { page, saved, checked });
       // An earlier scan of the same categories that never finished keeps its
       // read bids; this scan jumps to where it stopped (see below).
-      const selectedCategories = categoryQueries.length ? categoryQueries : await readTickedOpportunityCategories();
-      if (selectedCategories && !selectedCategories.length) throw new Error("Select products in GeM's By Category filter, then click Scan Bid To Be Participated on that GeM tab.");
-      categoryQueries = selectedCategories || [];
-      const categoryKey = selectedCategories ? "checked-products:" + JSON.stringify([...selectedCategories].sort()) : "";
-      const knownBidsKey = OPPORTUNITY_KNOWN_BIDS_KEY + ":" + categoryKey;
-      const knownBids = categoryKey ? await storedBidMap(knownBidsKey) : {};
+      const categories = currentCategoryQueries();
+      const includePersonalComputers = categories.includes(AIO_PERSONAL_COMPUTERS);
+      const knownBidsKey = includePersonalComputers ? OPPORTUNITY_KNOWN_BIDS_KEY + ":aio-personal-v2" : OPPORTUNITY_KNOWN_BIDS_KEY;
+      const categoryKey = [...categories].sort().join("|") + (includePersonalComputers ? ":v2" : "");
+      const knownBids = await storedBidMap(knownBidsKey);
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);
       const unfinished = !resume && categoryKey && unfinishedScans[categoryKey]
         && Date.now() - Number(unfinishedScans[categoryKey].savedAt || 0) < OPPORTUNITY_UNFINISHED_TTL_MS
@@ -2920,10 +2838,10 @@
         if (!remove) scans[categoryKey] = { page: Math.max(page + 1, jumpTarget), bids: runBids, savedAt: now };
         await storeBidMap(OPPORTUNITY_UNFINISHED_KEY, scans);
       };
-      const latestFirst = selectedCategories ? await applyOpportunityFilters() : false;
+      const latestFirst = await applyOpportunityFilters();
       if (resume && categoryQueries.length) {
         await progress("running", `Selecting GeM categories again: ${categoryQueries.join(", ")}...`, { page, saved, checked });
-        await selectOpportunityCategories(categoryQueries, true);
+        await selectOpportunityCategories(categoryQueries);
       }
       if (page > 1) {
         const firstPageCards = await waitForBidCards(60000, async (seconds) => {
@@ -3013,15 +2931,14 @@
           if (knownBids[bidNo] || runBids[bidNo]) continue;
           checked += 1;
           // The card alone already rules the bid out: skip its detail download.
-          const cardReject = opportunityCardReject(card, true);
+          const cardReject = opportunityCardReject(card);
           let row;
-          let responseRejectedUnsupportedProduct = false;
           if (cardReject) {
             row = { reject: cardReject };
             cardRejected += 1;
           } else {
             await progress("running", `Opening ${bidNo} to verify full bid details...`, { page, saved, checked });
-            row = await opportunityFromBidDetail(bidNo, card, selectedCategories);
+            row = await opportunityFromBidDetail(bidNo, card);
           }
           if (row?.eligible) {
             const corrigendum = await corrigendumFor(bidNo, card);
@@ -3041,7 +2958,6 @@
             updated += response.updated || 0;
             rejected.api += response.rejected || 0;
             for (const item of response.rejections || []) {
-              if (item.reason === "unsupported_product") responseRejectedUnsupportedProduct = true;
               (apiReasons[item.reason] ||= []).push(item.bid_no || bidNo);
               await logRejected(item.bid_no || bidNo, card, item.reason, "api");
             }
@@ -3051,7 +2967,7 @@
           }
           // A failed detail download is retried by the next scan. Stored after
           // every bid so a retry of this page skips the bids already read.
-          if (row?.reject !== "detail" && !responseRejectedUnsupportedProduct) {
+          if (row?.reject !== "detail") {
             runBids[bidNo] = Date.now();
             await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
           }
@@ -3082,7 +2998,7 @@
         page += 1;
         serverRecoveryAttempts = 0;
       }
-      if (categoryKey) await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
+      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
       await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, {});
       await saveUnfinished(true);
       let recheck;

@@ -21,7 +21,6 @@ export default function AdminBidToBeParticipated() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [selectedDeleteIds, setSelectedDeleteIds] = useState([]);
   const [assigning, setAssigning] = useState(false);
-  const [assigningBidId, setAssigningBidId] = useState(null);
   const itemLabels = {
     high_end_desktop: "High End Desktop Computer",
     entry_mid_desktop: "Entry and Mid Level Desktop Computer",
@@ -31,12 +30,7 @@ export default function AdminBidToBeParticipated() {
     schedule_bid: "Schedule Bids",
   };
   const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
-  const dynamicItemLabels = new Map();
-  for (const row of rows) {
-    const category = itemCategory(row);
-    if (category.startsWith("gem:")) dynamicItemLabels.set(category, row.product_name);
-  }
-  const itemTypes = [...itemOrder, ...dynamicItemLabels.keys()];
+  const itemTypes = itemOrder;
   const filteredRows = itemFilter === "all"
     ? rows
     : rows.filter((row) => itemCategory(row) === itemFilter);
@@ -45,54 +39,31 @@ export default function AdminBidToBeParticipated() {
     setError("");
     return [...current, id];
   });
-  const assignBids = async () => {
-    if (!assignedTo || !selectedIds.length) { setSuccess(""); setError("Select a user and at least one bid."); return; }
+  const assignBids = async (row, employeeId) => {
+    if (!employeeId || assigning) return;
+    const bidIds = selectedIds.length ? selectedIds : [row.id];
     setAssigning(true);
-    try {
-      const employeeName = employees.find((employee) => String(employee.id) === String(assignedTo))?.username || "user";
-      const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` },
-        body: JSON.stringify({ action: "assign", assigned_to: Number(assignedTo), opportunity_ids: selectedIds }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Bids could not be assigned.");
-      setRows((current) => current.filter((row) => !selectedIds.includes(row.id)));
-      setEmployees((current) => current.map((employee) => String(employee.id) === String(assignedTo)
-        ? { ...employee, active_count: Number(employee.active_count || 0) + Number(data.assigned || selectedIds.length) }
-        : employee));
-      setSelectedIds([]);
-      setError("");
-      setSuccess(`${data.assigned || selectedIds.length} bids assigned to ${employeeName} successfully.`);
-      window.setTimeout(() => setSuccess(""), 8000);
-    } catch (err) { setSuccess(""); setError(err.message); }
-    finally { setAssigning(false); }
-  };
-  const assignOneBid = async (row, employeeId) => {
-    if (!employeeId) return;
-    setAssigningBidId(row.id);
     setSuccess("");
     setError("");
     try {
-      const employee = employees.find((item) => String(item.id) === String(employeeId));
+      const employeeName = employees.find((employee) => String(employee.id) === employeeId)?.username || "user";
       const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` },
-        body: JSON.stringify({ action: "assign", assigned_to: Number(employeeId), opportunity_ids: [row.id] }),
+        body: JSON.stringify({ action: "assign", assigned_to: Number(employeeId), opportunity_ids: bidIds }),
       });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(data.error || "Bid could not be assigned.");
-      setRows((current) => current.filter((item) => item.id !== row.id));
-      setEmployees((current) => current.map((item) => String(item.id) === String(employeeId)
-        ? { ...item, active_count: Number(item.active_count || 0) + 1 }
-        : item));
-      setSuccess(`Bid ${row.bid_no} assigned to ${employee?.username || "user"} successfully.`);
+      if (!response.ok) throw new Error(data.error || "Bids could not be assigned.");
+      setRows((current) => current.filter((row) => !bidIds.includes(row.id)));
+      setEmployees((current) => current.map((employee) => String(employee.id) === employeeId
+        ? { ...employee, active_count: Number(employee.active_count || 0) + Number(data.assigned ?? bidIds.length) }
+        : employee));
+      setSelectedIds([]);
+      setError("");
+      setSuccess(`${data.assigned ?? bidIds.length} bids assigned to ${employeeName} successfully.`);
       window.setTimeout(() => setSuccess(""), 8000);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setAssigningBidId(null);
-    }
+    } catch (err) { setSuccess(""); setError(err.message); }
+    finally { setAssigning(false); }
   };
   useEffect(() => {
     let active = true;
@@ -223,7 +194,7 @@ export default function AdminBidToBeParticipated() {
             className="min-w-48 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500">
             <option value="all">All Items ({rows.length})</option>
             {itemTypes.map((type) => <option key={type} value={type}>
-              {itemLabels[type] || dynamicItemLabels.get(type)} ({rows.filter((row) => itemCategory(row) === type).length})
+              {itemLabels[type] || type} ({rows.filter((row) => itemCategory(row) === type).length})
             </option>)}
           </select>
         </div>
@@ -252,9 +223,15 @@ export default function AdminBidToBeParticipated() {
       <div className="overflow-x-auto">
         <table className="w-full min-w-[900px] text-left">
           <thead className="sticky top-0 z-10 bg-slate-800 text-xs font-semibold uppercase tracking-wide text-white"><tr>
+            <th scope="col" className="w-12 px-4 py-3 text-center">Select</th>
             <th className="w-14 px-4 py-3">S.No.</th><th className="px-4 py-3">Bid No.</th><th className="px-4 py-3">Start Date</th><th className="px-4 py-3">End Date</th><th className="px-4 py-3">Item</th><th className="px-4 py-3">Corrigendum</th><th className="px-4 py-3 text-center">Assign To User</th>
           </tr></thead>
           <tbody>{pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-middle even:bg-slate-50/60 hover:bg-blue-50/40">
+            <td className="px-4 py-3 text-center">
+              <input type="checkbox" aria-label={`Select bid ${row.bid_no}`} checked={selectedIds.includes(row.id)}
+                disabled={assigning} onChange={() => toggleBid(row.id)}
+                className="h-4 w-4 accent-blue-600" />
+            </td>
             <td className="px-4 py-3 text-sm font-semibold text-slate-500">{offset + index + 1}</td>
             <BidNoCell row={row} className="px-4 py-3" />
             <DateCell value={row.bid_date} className="px-4 py-3" />
@@ -262,14 +239,14 @@ export default function AdminBidToBeParticipated() {
             <td className="max-w-xs px-4 py-3 text-sm font-medium text-slate-800">{row.product_name}<ScheduleBidTag row={row} /></td>
             <CorrigendumCell row={row} className="px-4 py-3" />
             <td className="px-4 py-3 text-center">
-              <select defaultValue="" disabled={assigningBidId === row.id}
-                onChange={(event) => assignOneBid(row, event.target.value)}
+              {index === 0 && <select value="" disabled={assigning}
+                onChange={(event) => assignBids(row, event.target.value)}
                 className="w-56 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-wait disabled:bg-gray-100">
-                <option value="">{assigningBidId === row.id ? "Assigning..." : "Select user..."}</option>
+                <option value="">{assigning ? "Assigning..." : "Select user..."}</option>
                 {employees.map((employee) => <option key={employee.id} value={employee.id}>
                   {employee.username} - {employee.email} ({employee.active_count} active)
                 </option>)}
-              </select>
+              </select>}
             </td>
           </tr>)}</tbody>
         </table>
