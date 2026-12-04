@@ -34,7 +34,7 @@ function retentionResult(valueExpression, referenceExpression) {
   return context;
 }
 
-function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, validityDays = 90, address = "Test Address 1", selectedCategoryScan = []) {
+function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, validityDays = 90, address = "Test Address 1") {
   const dateStart = source.indexOf("function dateFrom");
   const dateEnd = source.indexOf("function productType", dateStart);
   const parserStart = source.indexOf("const OPPORTUNITY_PRODUCTS");
@@ -52,7 +52,6 @@ function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, va
     bidNo: "GEM/2026/B/9999999",
     cardStartDate: start.toISOString(),
     cardQuantity,
-    selectedCategoryScan,
     raw: `Bid End Date/Time ${indian(end)} 17:00:00 Bid Offer Validity (From End Date) ${validityDays} (Days) `
       + `Department Name Test Department Item Category ${itemCategory} MSE Relaxation No `
       + `${quantityText === "" ? "Total Quantity 30" : quantityText} `
@@ -62,60 +61,18 @@ function opportunityResult(itemCategory, quantityText = "", cardQuantity = 0, va
     ACXXEL_BLOCKED_DELIVERY_STATES: new Set(),
   };
   vm.runInNewContext(
-    `${source.slice(dateStart, dateEnd)}; ${source.slice(parserStart, parserEnd)}; result = opportunityFromText(bidNo, raw, cardStartDate, cardQuantity, "", selectedCategoryScan);`,
+    `${source.slice(dateStart, dateEnd)}; ${source.slice(parserStart, parserEnd)}; result = opportunityFromText(bidNo, raw, cardStartDate, cardQuantity);`,
     context,
   );
   return context.result;
 }
 
-test("a selected GeM category is saved using its own name", () => {
-  const result = opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 90, "Test Address", ["Office Chair (V3)"]);
-  assert.equal(result.eligible, true);
-  assert.equal(result.product_name, "Office Chair (V3)");
-  assert.equal(result.product_type, "other");
-  assert.equal(result.selected_category_scan, true);
-  assert.equal(opportunityResult("Office Chair (V3) (Q2)").reject, "product");
-  assert.equal(opportunityResult("Entry and Mid Level Desktop Computer (Q2)", "Total Quantity 1", 0, 90, "Test Address", ["Entry And Mid Level Desktop Co..."]).reject, "quantity");
-});
-
-test("selected category scan rejects unchecked variants and mixed-category bids", () => {
-  const selected = ["All In One PC", "Computer Printers"];
-  const check = (name) => opportunityResult(name, "", 0, 90, "Test Address", selected);
-  assert.equal(check("All In One PC (Q2)").eligible, true);
-  assert.equal(check("All In One PC (V2) (Q2)").reject, "unselected_category");
-  assert.equal(check("All In One Personal Computers (Q2)").reject, "unselected_category");
-  assert.equal(check("All In One PC (Q2), Laptop (Q2)").reject, "unselected_category");
-  assert.equal(check("All In One PC (Q2), Computer Printers (Q2)").eligible, true);
-});
-
-test("a confirmed GeM category filter can scan its results when only the selection count is readable", () => {
-  const result = opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 90, "Test Address", null);
-  assert.equal(result.eligible, true);
-  assert.equal(result.product_name, "Office Chair (V3)");
-  assert.equal(result.selected_category_scan, true);
-  assert.equal(opportunityResult("Office Chair (V3) (Q2)", "Total Quantity 1", 0, 130, "Test Address", null).reject, "over120");
-});
-
-test("reads both known and new category names from checked GeM options", () => {
-  const start = source.indexOf("function selectedOpportunityCategories");
-  const end = source.indexOf("async function readTickedOpportunityCategories", start);
-  const options = [
-    { name: "High End Desktop Computer", title: "" },
-    { name: "Office Chair With Arm...", title: "Office Chair With Armrest (V3)" },
-  ];
-  const context = {
-    text: (node) => node.name,
-    categorySelectContainer: () => ({
-      querySelectorAll: (selector) => {
-        assert.equal(selector, 'input[type="checkbox"]:checked');
-        return options.map((option) => ({
-          closest: () => ({ ...option, getAttribute: () => option.title, querySelector: () => null }),
-        }));
-      },
-    }),
-  };
-  const selected = vm.runInNewContext(source.slice(start, end) + "; selectedOpportunityCategories(true)", context);
-  assert.deepEqual(Array.from(selected), ["High End Desktop Computer", "Office Chair With Armrest (V3)"]);
+test("All In One Personal Computers follows the same quantity and bunch rules as Desktop", () => {
+  const name = "All In One Personal Computers (Q2)";
+  assert.equal(opportunityResult(name, "Total Quantity 4").reject, "quantity");
+  assert.equal(opportunityResult(name, "Total Quantity 5").product_type, "aio");
+  assert.equal(opportunityResult(name + ", Laptop (Q2)", "Total Quantity 10").reject, "product");
+  assert.equal(opportunityResult(name + ", High End Desktop Computer (Q2)", "Total Quantity 2").eligible, true);
 });
 
 function knownBidHelpers() {
@@ -392,9 +349,9 @@ test("opportunity scan stops after two pages of already-read bids and skips read
   const start = source.indexOf("async function scanOpportunityPages");
   const end = source.indexOf("async function waitForBidCards", start);
   const scan = source.slice(start, end);
-  assert.match(scan, /const latestFirst = selectedCategories \? await applyOpportunityFilters\(\) : false/);
+  assert.match(scan, /const latestFirst = await applyOpportunityFilters\(\)/);
   assert.match(scan, /latestFirst && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
-  assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card, selectedCategories)"));
+  assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card)"));
   assert.match(scan, /if \(knownBids\[bidNo\] \|\| runBids\[bidNo\]\) continue;/);
   // Only a completed scan may mark its bids as known.
   assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf('"complete"'));
@@ -986,7 +943,7 @@ test('an unfinished Bid To Be Participated scan is continued by the next scan', 
   assert.match(scan, /await restoreSavedPage\(target, signature/);
   assert.match(scan, /page: Math\.max\(page \+ 1, jumpTarget\)/);
   assert.match(scan, /await saveUnfinished\(true\)/);
-  assert.match(scan, /const cardReject = opportunityCardReject\(card, true\)/);
+  assert.match(scan, /const cardReject = opportunityCardReject\(card\)/);
 });
 
 function clarificationSummaryFor(rows, cardStatus = '') {

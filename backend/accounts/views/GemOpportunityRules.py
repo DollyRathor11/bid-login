@@ -87,7 +87,7 @@ def _category_key_and_product(category, in_bunch=False):
     return None, None
 
 
-def classify_opportunity_item(value, schedule_wise=False, allow_selected_categories=False):
+def classify_opportunity_item(value, schedule_wise=False):
     """Return category metadata, or None when any category is unsupported.
 
     A single-category bid must be one of the approved categories. A bunch bid
@@ -110,21 +110,16 @@ def classify_opportunity_item(value, schedule_wise=False, allow_selected_categor
         return None
     classified = [_category_key_and_product(category, is_bunch) for category in categories]
     schedule_wise = bool(schedule_wise and is_bunch)
-    has_unknown_category = any(category_key is None for category_key, _ in classified)
-    if not allow_selected_categories and not schedule_wise and has_unknown_category:
+    if not schedule_wise and any(category_key is None for category_key, _ in classified):
         return None
     primary = next((product_type for _, product_type in classified if product_type and product_type != "ups"), None)
-    if allow_selected_categories and (has_unknown_category or not primary):
-        primary = "other"
     if not primary:
         return None
     return {
         "clean_name": clean_name,
         "categories": categories,
         "category_keys": [category_key for category_key, _ in classified if category_key],
-        "product_types": ["other"] if primary == "other" else [
-            product_type for _, product_type in classified if product_type
-        ],
+        "product_types": [product_type for _, product_type in classified if product_type],
         "product_type": primary,
         "is_bunch": is_bunch,
         "schedule_wise": schedule_wise,

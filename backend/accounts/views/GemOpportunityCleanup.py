@@ -90,7 +90,7 @@ def delete_invalid_unassigned_opportunities(now=None):
     )
     invalid_ids = []
     for row in candidates:
-        classification = classify_opportunity_item(row.product_name, row.schedule_wise, row.product_type == "other")
+        classification = classify_opportunity_item(row.product_name, row.schedule_wise)
         if not classification or not valid_opportunity_dates(
             row.bid_date, row.end_date, reference, day_limit_product(classification)
         ):
