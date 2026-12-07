@@ -89,7 +89,7 @@ export default function AllBidsApproval() {
             const products = group.products.map(key => PRODUCT_LABELS[key] || key).join(", ");
             return {
               ...item, bid_no: group.bid_no, created_at: group.created_at,
-              productKey: item.product, productLabel: group.is_bunch && group.products.length > 1 ? `Bunch Bid (${products})` : products,
+              productKey: item.product, productLabel: group.is_bunch && group.bunch_size > 1 ? `Bunch Bid (${products})` : products,
               dashboard_status: item.status, isBunch: group.is_bunch,
             };
           }));

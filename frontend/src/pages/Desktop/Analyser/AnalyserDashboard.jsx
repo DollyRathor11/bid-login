@@ -74,6 +74,7 @@ export default function AnalyserDashboard({ product = "desktop" }) {
             const url = `${API_MAP[product]}?status=${requestedStatus}`;
 
             const res = await fetch(url, {
+                cache: "no-store",
                 headers: {
                     "Content-Type": "application/json",
                 },

@@ -2,6 +2,7 @@ from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
 
+from ..bunch_membership import exclude_repeated_desktop_bids
 from ..dashboard_metrics import PRODUCTS, analyser_dashboard_bids, dashboard_status
 from .BunchBids import bunch_dashboard_summary
 from .Gem import _require_role
@@ -16,6 +17,10 @@ def analyser_dashboard(request):
     product = request.GET.get("product", "desktop")
     if product not in PRODUCTS and product != "bunch":
         return JsonResponse({"error": "Unknown product"}, status=400)
+    if product != "bunch":
+        bids = analyser_dashboard_bids(_model(product), actor)
+        if product == "desktop":
+            bids = exclude_repeated_desktop_bids(bids)
     if request.GET.get("rows") == "1":
         if product == "bunch":
             return JsonResponse({"error": "Use the bunch bids list for grouped rows"}, status=400)
@@ -30,7 +35,7 @@ def analyser_dashboard(request):
         from .Toner import _json as toner_data
         serializer = {"desktop": _bid_data, "workstation": _workstation_bid_data, "printer": _printer_bid_data, "aio": aio_data, "toner": toner_data}[product]
         rows = []
-        for bid in analyser_dashboard_bids(_model(product), actor).iterator():
+        for bid in bids.iterator():
             label = dashboard_status(bid)
             if wanted == "all" or label == wanted:
                 rows.append({**serializer(bid, request), "dashboard_status": label})
@@ -47,7 +52,7 @@ def analyser_dashboard(request):
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     monthly = [{"month": month, "monthNumber": index + 1, **{key: 0 for key in stats}} for index, month in enumerate(months)]
     years = {timezone.localdate().year, year}
-    for bid in analyser_dashboard_bids(_model(product), actor).iterator():
+    for bid in bids.iterator():
         label = dashboard_status(bid)
         stats["total"] += 1
         stats[label] += 1

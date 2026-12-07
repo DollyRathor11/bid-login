@@ -1,6 +1,7 @@
 import { epbgPriceError } from "../../../utils/approvalComponentPrices";
 import useApprovalComponentPrices from "../../../hooks/useApprovalComponentPrices";
-import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
+import { bidSearchReturnPath, fetchApprovalBidDetail, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
+import { useLocation } from "react-router-dom";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useRef, useState } from "react";
 import { FaTrash } from "react-icons/fa";
@@ -601,8 +602,13 @@ export default function DesktopBidApproval() {
   };
 
   const returnToCombinedList = useNavigate();
+  const { search } = useLocation();
+  const linkedParams = new URLSearchParams(search);
+  const combinedBidId = linkedParams.get("from") === "all-bids" ? linkedParams.get("bid") : null;
+  const [linkedBidError, setLinkedBidError] = useState("");
   const linkedBidOpened = useRef(false);
   useEffect(() => {
+    if (combinedBidId) return;
     const linkedId = new URLSearchParams(window.location.search).get("bid");
     if (!linkedId || linkedBidOpened.current) return;
     const linkedBid = bids.find(bid => String(bid.id) === linkedId);
@@ -610,11 +616,31 @@ export default function DesktopBidApproval() {
       linkedBidOpened.current = true;
       openModal(linkedBid);
     }
-  }, [bids]);
+  }, [bids, combinedBidId]);
+  useEffect(() => {
+    if (!combinedBidId) return;
+    const controller = new AbortController();
+    setSelected(null);
+    setLinkedBidError("");
+    fetchApprovalBidDetail("desktop", combinedBidId, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw new Error();
+        const [bid] = await response.json();
+        if (!bid || String(bid.id) !== combinedBidId) throw new Error();
+        if (!controller.signal.aborted) openModal(bid);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setLinkedBidError("Unable to open the selected Desktop bid.");
+      });
+    return () => controller.abort();
+  }, [combinedBidId]);
   const openModal = (bid) => {
     const formattedBid = {
       ...bid,
       analyser_display_name: getAnalyserName(bid),
+      model_number: bid.model_number || bid.model || "",
+      ssd1: bid.ssd1 || bid.ssd || "",
+      ssd1_price: bid.ssd1_price || bid.ssd_price || "",
       freightInstallation: bid.freightInstallation || "Yes",
       freightInstallation_price: (bid.freightInstallation || "Yes") === "No" ? 0 : bid.freightInstallation_price || bid.freight_price || 0,
       local_content: bid.local_content || "",
@@ -816,6 +842,7 @@ export default function DesktopBidApproval() {
         </svg>
         Back
       </button>
+      {combinedBidId && linkedBidError && <p role="alert" className="px-6 pb-4 text-sm text-red-700">{linkedBidError}</p>}
 
       <div className="flex items-center gap-3 px-6 pt-3 bg-gray-50 border-b border-gray-200 overflow-visible">
         {TABS.map((tab) => (
