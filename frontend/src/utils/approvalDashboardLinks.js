@@ -18,15 +18,18 @@ export function setBidPreviewReadOnly(modal) {
   for (const select of modal.querySelectorAll("select")) select.disabled = true;
 }
 
+export function fetchApprovalBidDetail(product, id, options = {}) {
+  const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+  return fetch(`${API}/admin/dashboard/bid-search/${product}/${encodeURIComponent(id)}/?format=approval`, {
+    ...options, headers: { Authorization: `Bearer ${token}` },
+  });
+}
+
 export function fetchApprovalBids(product, status) {
   const params = new URLSearchParams(window.location.search);
   if (params.get("from") === "bid-search") {
     if (status !== params.get("status")) return Promise.resolve(Response.json([]));
-    const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
-    const id = encodeURIComponent(params.get("bid") || "");
-    return fetch(`${API}/admin/dashboard/bid-search/${product}/${id}/?format=approval`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    return fetchApprovalBidDetail(product, params.get("bid") || "");
   }
   if (params.get("dashboard") !== "1") {
     return fetch(`${API}/${product}-bids/list/?status=${status}&role=admin`);

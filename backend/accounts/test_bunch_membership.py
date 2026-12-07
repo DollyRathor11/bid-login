@@ -1,4 +1,6 @@
+import json
 from unittest.mock import patch
+from types import SimpleNamespace
 
 from django.db import connection
 from django.test import RequestFactory, TestCase
@@ -6,6 +8,8 @@ from django.test import RequestFactory, TestCase
 from .bunch_membership import exclude_bunch_bids
 from .models import DesktopBid, PrinterBid, UpsBid, User, WorkstationBid
 from .views.Aio import AioBid, list_aio_bids
+from .views.AnalyserDashboard import analyser_dashboard
+from .views.BunchBids import bunch_groups
 from .views.Desktop import list_desktop_bids
 from .views.Printer import list_printer_bids
 from .views.Toner import TonerBid, list_toner_bids
@@ -36,10 +40,37 @@ class BunchMembershipTests(TestCase):
         AioBid.objects.create(bid_no="GEM/123", status="draft")
         self.assertTrue(exclude_bunch_bids(DesktopBid.objects.all()).filter(pk=bid.pk).exists())
 
-    def test_duplicate_same_product_is_not_a_bunch(self):
-        DesktopBid.objects.create(date="2026-11-18", bid_no="GEM/123", status="complete")
-        DesktopBid.objects.create(date="2026-11-18", bid_no="GEM/123", status="complete")
-        self.assertEqual(exclude_bunch_bids(DesktopBid.objects.all()).count(), 2)
+    def test_repeated_desktop_number_moves_to_bunch(self):
+        first = DesktopBid.objects.create(date="2026-11-18", bid_no=" GEM/123 ", status="complete", review_status="approved")
+        second = DesktopBid.objects.create(date="2026-11-18", bid_no="gem/123", status="complete", review_status="approved")
+        DesktopBid.objects.create(date="2026-11-18", bid_no="GEM/123", status="draft")
+        self.assertFalse(exclude_bunch_bids(DesktopBid.objects.exclude(status="draft")).exists())
+        for role in ("admin", "analyser"):
+            request = RequestFactory().get("/", {"role": role, "status": "approved"})
+            self.assertEqual(list_desktop_bids(request).content, b"[]")
+            group, = bunch_groups(request, SimpleNamespace(role=role))
+            self.assertTrue(group["is_bunch"])
+            self.assertEqual(group["bunch_size"], 2)
+            self.assertEqual({item["id"] for item in group["items"]}, {first.pk, second.pk})
+
+    def test_analyser_dashboard_moves_existing_pending_desktop_duplicates(self):
+        actor = SimpleNamespace(role="analyser", username="analyser")
+        for number in ("GEM/DUPLICATE", "gem/duplicate", "GEM/SINGLE"):
+            DesktopBid.objects.create(date="2026-11-18", bid_no=number, status="complete",
+                                      review_status="pending", analyser_username=actor.username)
+        request = RequestFactory().get("/", {"product": "desktop", "rows": "1", "status": "pending"})
+        with patch("accounts.views.AnalyserDashboard._require_role", return_value=(actor, None)), \
+             patch("accounts.views.Desktop._bid_data", side_effect=lambda bid, request: {"bid_no": bid.bid_no}):
+            rows = json.loads(analyser_dashboard(request).content)["bids"]
+            summary = json.loads(analyser_dashboard(RequestFactory().get("/")).content)
+        with patch("accounts.views.Desktop._bid_data", side_effect=lambda bid, *args, **kwargs: {"bid_no": bid.bid_no}):
+            desktop_list = list_desktop_bids(RequestFactory().get("/", {"status": "pending"}))
+        self.assertEqual(json.loads(desktop_list.content), [{"bid_no": "GEM/SINGLE"}])
+        self.assertEqual(desktop_list["Cache-Control"], "no-store")
+        self.assertEqual([row["bid_no"] for row in rows], ["GEM/SINGLE"])
+        self.assertEqual(summary["stats"]["pending"], 1)
+        group, = bunch_groups(request, actor, dashboard=True)
+        self.assertEqual(len(group["items"]), 2)
 
     def test_submitted_ups_makes_existing_product_a_bunch(self):
         user = User.objects.create(username="ups-test", email="ups@test.invalid", password="unused", role="user")

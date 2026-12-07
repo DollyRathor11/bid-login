@@ -5365,13 +5365,16 @@ def list_desktop_bids(request):
                     review_status=status_filter,
                 ).order_by("-created_at")
 
+        from ..bunch_membership import exclude_bunch_bids, exclude_repeated_desktop_bids
+        bids = exclude_repeated_desktop_bids(bids)
         if role != "admin":
-            from ..bunch_membership import exclude_bunch_bids
             bids = exclude_bunch_bids(bids)
         # Rejected rows say "bid_rejected": AIO/Toner screens read "rejected" as re-analyze.
         label = BID_REJECTED if status_filter == REJECTED_SECTION else status_filter
         result = [_bid_data(bid, request, status_label=label) for bid in bids]
-        return JsonResponse(result, safe=False, status=200)
+        response = JsonResponse(result, safe=False, status=200)
+        response["Cache-Control"] = "no-store"
+        return response
 
     except Exception as e:
         print("ERROR:", str(e))

@@ -281,6 +281,7 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False, include_i
         row["can_review"] = bid.status in ("analyzed", "approved", "re-analyze", "bid_rejected")
         rows.append(row)
     groups = eligible_groups(rows)
+    bunch_sizes = {key: len(entries) for key, entries in groups.items()}
     if include_individual:
         bunch_numbers = set(groups)
         groups.update({(row["product"], row["id"]): [row] for row in rows
@@ -310,6 +311,7 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False, include_i
                       if (matching := [row for row in entries if row[field] == username])}
     return [{"bid_no": entries[0]["bid_no"].strip(), "products": sorted({r.get("product_kind", r["product"]) for r in entries}),
                 "is_bunch": isinstance(key, str),
+                "bunch_size": bunch_sizes.get(key, 1),
                 "status": bunch_status(entries), "updated_at": max(r["updated_at"] for r in entries),
                 "created_at": min(r["created_at"] for r in entries), "items": entries}
                for key, entries in groups.items()]
