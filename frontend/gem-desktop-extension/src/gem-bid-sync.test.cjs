@@ -205,6 +205,29 @@ test("receives A3 MFP only alone, with no rule except delivery in Uttar Pradesh"
   assert.equal(opportunityResult("High End Desktop Computer (Q2)", "Total Quantity 2", 0, 90, lucknow).reject, "quantity");
 });
 
+test("receives Scanners (V3) and Wide Format CAD/GIS Plotter Printer only when delivered in Uttar Pradesh", () => {
+  const lucknow = "1 Collectorate, Lucknow 226001 1 30";
+  const desktop = "High End Desktop Computer (Q2)";
+  for (const [item, product] of [
+    ["Scanners (V3) (Q2)", "scanner"],
+    ["Wide Format CAD/GIS Plotter Printer (Q2)", "plotter"],
+  ]) {
+    const result = opportunityResult(item, "Total Quantity 1", 0, 90, lucknow);
+    assert.equal(result.eligible, true, item);
+    assert.equal(result.product_type, product, item);
+    // No quantity, 120-day or PAC rule.
+    assert.equal(opportunityResult(item, "No units listed", 0, 180, lucknow).eligible, true, item);
+    assert.equal(opportunityResult(`${item} (PAC Only)`, "Total Quantity 1", 0, 90, lucknow).eligible, true, item);
+    for (const address of ["New Delhi 110001", "Dehradun 248001", "Test Address"]) {
+      assert.equal(opportunityResult(item, "Total Quantity 1", 0, 90, address).reject, "location", `${item} ${address}`);
+    }
+    // In a bunch the whole bid must be delivered in UP.
+    assert.equal(opportunityResult(`${desktop}, ${item}`, "", 0, 90, lucknow).eligible, true, item);
+    assert.equal(opportunityResult(`${desktop}, ${item}`, "", 0, 90, "New Delhi 110001").reject, "location", item);
+  }
+  assert.equal(opportunityResult("Barcode Scanner (Q2)", "Total Quantity 1", 0, 90, lucknow).reject, "product");
+});
+
 test("a bunch with A3 MFP keeps its usual rules and must be delivered in Uttar Pradesh", () => {
   const a3 = "A3 Size Multifunction Printer (MFP) (Q2)";
   const desktop = "High End Desktop Computer (Q2)";

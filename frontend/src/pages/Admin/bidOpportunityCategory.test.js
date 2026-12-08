@@ -35,6 +35,9 @@ test("shows an all-approved bunch as Bunch Bid, A3 alone as A3 MFP, A3 in a bunc
     product_name: "All in One PC (V2), Entry and Mid Level Desktop Computer, A4 and Legal Size Multifunction Printer (MFP)",
   }), "bunch_bid");
   assert.equal(itemCategory({ product_name: "A3 Size Multifunction Printer (MFP)" }), "a3_mfp");
+  assert.equal(itemCategory({ product_name: "Scanners (V3)" }), "scanner");
+  assert.equal(itemCategory({ product_name: "Wide Format CAD/GIS Plotter Printer" }), "plotter");
+  assert.equal(itemCategory({ product_name: "Scanners (V3), High End Desktop Computer" }), "bunch_bid");
   assert.equal(itemCategory({
     product_name: "A3 Size Multifunction Printer (MFP), A4 and Legal Size Multifunction Printer (MFP)",
   }), "bunch_bid");
