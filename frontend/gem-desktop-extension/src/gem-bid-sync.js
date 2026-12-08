@@ -294,7 +294,9 @@
   // schedule-wise bunches, so bunch bids rejected by earlier scans are read
   // again once. V4: schedule bids first read while the live server still ran
   // the old rules were rejected there; reading them again saves them to it.
-  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV4";
+  // V5: Scanners (V3) and Wide Format CAD/GIS Plotter Printer bids rejected
+  // before they became our products are read again once.
+  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV5";
   // Bids read by the scan in progress. They only become "known" once that
   // scan completes; an interrupted run must not hide the pages it never read.
   const OPPORTUNITY_RUN_BIDS_KEY = "gemOpportunityRunBids";
