@@ -27,9 +27,10 @@ export default function AdminBidToBeParticipated() {
     printer: "A4 and Legal Size MFP", aio: "All in One PC (V2)", workstation: "Fixed Computer Workstation",
     aio_personal_computers: "All In One Personal Computers",
     toner: "Toner / Ink Cartridges", a3_mfp: "A3 Size Printer MFP", bunch_bid: "Bunch Bid",
+    scanner: "Scanners (V3)", plotter: "Wide Format CAD/GIS Plotter Printer",
     schedule_bid: "Schedule Bids",
   };
-  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
+  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "scanner", "plotter", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
   const itemTypes = itemOrder;
   const filteredRows = itemFilter === "all"
     ? rows

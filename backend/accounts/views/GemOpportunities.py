@@ -18,10 +18,10 @@ from .GemOpportunityCleanup import (
     day_limit_product,
     valid_opportunity_dates,
 )
-from .GemOpportunityRules import classify_opportunity_item, clean_opportunity_item
+from .GemOpportunityRules import UP_ONLY_PRODUCTS, classify_opportunity_item, clean_opportunity_item
 
 
-SUPPORTED_PRODUCT_TYPES = {"desktop", "workstation", "toner", "printer", "aio", "a3_mfp"}
+SUPPORTED_PRODUCT_TYPES = {"desktop", "workstation", "toner", "printer", "aio", *UP_ONLY_PRODUCTS}
 OPPORTUNITY_MANAGEMENT_ROLES = {"admin", "management"}
 
 
@@ -208,7 +208,7 @@ def gem_bid_opportunities(request):
         quantity = item.get("quantity")
         # A bunch bid lists each item's own quantity (often 1 each), so no
         # quantity rule applies to it, not even a readable quantity.
-        if classification["is_bunch"] or product_type == "a3_mfp":
+        if classification["is_bunch"] or product_type in UP_ONLY_PRODUCTS:
             min_quantity = 0
         else:
             min_quantity = 1 if product_type in NO_MINIMUM_QUANTITY_PRODUCTS else MINIMUM_QUANTITY
