@@ -8,9 +8,12 @@ const CATEGORY_PATTERNS = [
   ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
 ];
 
-// A3 MFP: alone, or inside a bunch (which must then be delivered in UP).
+// UP-only products (A3 MFP, Scanners (V3), Wide Format CAD/GIS Plotter
+// Printer): alone, or inside a bunch (which must then be delivered in UP).
 const A3_PATTERNS = [
   ["a3_mfp", /^a3\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
+  ["scanner", /^scanners?(?:\s*\(?\s*v3\s*\)?)?$/i],
+  ["plotter", /^wide\s+format\s+cad\s*(?:\/|and)?\s*gis\s+plotter(?:\s+p[a-z]*)?(?:\s*\(\s*v\d+\s*\))?$/i],
 ];
 
 // UPS is allowed only inside a bunch, and only under these exact GeM names.

@@ -5,17 +5,18 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import GemBidAssignment, GemBidOpportunity
-from .GemOpportunityRules import classify_opportunity_item
+from .GemOpportunityRules import UP_ONLY_PRODUCTS, classify_opportunity_item
 
 
 INDIA_TIMEZONE = ZoneInfo("Asia/Kolkata")
 
 # Printer bids are received at any quantity and however far off they end;
 # Workstation bids at any quantity. Every other rule still applies to them.
-# A3 MFP has neither rule; its only rule (delivery in Uttar Pradesh) is
-# checked by the extension, which reads the consignee addresses.
-NO_MINIMUM_QUANTITY_PRODUCTS = {"printer", "workstation", "a3_mfp"}
-NO_DAY_LIMIT_PRODUCTS = {"printer", "a3_mfp"}
+# UP-only products (A3 MFP, Scanner, Plotter) have neither rule; their only
+# rule (delivery in Uttar Pradesh) is checked by the extension, which reads
+# the consignee addresses.
+NO_MINIMUM_QUANTITY_PRODUCTS = {"printer", "workstation", *UP_ONLY_PRODUCTS}
+NO_DAY_LIMIT_PRODUCTS = {"printer", *UP_ONLY_PRODUCTS}
 MINIMUM_QUANTITY = 5
 MAX_DAYS = 120
 
