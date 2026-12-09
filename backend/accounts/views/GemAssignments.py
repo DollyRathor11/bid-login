@@ -101,7 +101,7 @@ def _category(value):
         "printer": bool(re.search(r"printer|multifunction|\bmfp\b", item)),
         "aio": bool(re.search(r"all[ -]*in[ -]*one|\baio\b", item)),
         "workstation": "workstation" in item,
-        "high_end_desktop": bool(re.search(r"high[ -]*(?:end|level)[^,;]*desktop", item)),
+        "high_end_desktop": bool(re.search(r"high[ -]*(?:end|level)[^,;]*desktop|advanced[ -]*desktop", item)),
         "entry_mid_desktop": bool(re.search(r"(?:entry|mid(?:dle)?)[^,;]*desktop", item)),
         "toner": bool(re.search(r"toner|cartridge", item)),
     }

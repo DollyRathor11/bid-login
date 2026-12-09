@@ -296,7 +296,9 @@
   // the old rules were rejected there; reading them again saves them to it.
   // V5: Scanners (V3) and Wide Format CAD/GIS Plotter Printer bids rejected
   // before they became our products are read again once.
-  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV5";
+  // V6: GeM renamed High End Desktop Computer to "Advanced Desktops"; bids
+  // rejected under the new name before it was matched are read again once.
+  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV6";
   // Bids read by the scan in progress. They only become "known" once that
   // scan completes; an interrupted run must not hide the pages it never read.
   const OPPORTUNITY_RUN_BIDS_KEY = "gemOpportunityRunBids";
@@ -345,6 +347,7 @@
   const OPPORTUNITY_CARD_ITEM_NAMES = [
     ["desktop", "entry and mid level desktop computer"],
     ["desktop", "high end desktop computer"],
+    ["desktop", "advanced desktops"],
     ["aio", "all in one pc (v2)"],
     ["aio", "all in one personal computers"],
     ["workstation", "fixed computer workstation"],
@@ -2109,6 +2112,7 @@
   const OPPORTUNITY_PRODUCTS = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
+    ["desktop", /^advanced\s+deskto(?:ps?)?$/i],
     ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
@@ -2134,6 +2138,7 @@
   const OPPORTUNITY_CATEGORIES = [
     ["Entry/Mid Desktop", "Entry and Mid Level Desktop", /entry\s+and\s+mid.*desktop/i],
     ["High-End Desktop", "High End Desktop", /high\s+end.*desktop/i],
+    ["Advanced Desktops", "Advanced Desktops", /advanced\s+desktops?/i],
     ["Workstation", "Fixed Computer Workstation", /fixed\s+computer\s+workstation/i],
     ["Printer", "A4 and Legal Size Multifunction Printer", /a4\s+and\s+legal\s+size\s+multifunction\s+printer/i],
     ["Toner", "Toner Cartridges / Ink Cartridges", /toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
@@ -2178,6 +2183,7 @@
   const SCHEDULE_ITEM_NAMES = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+desktop\s+computer/i],
     ["desktop", /^high\s+end\s+desktop\s+computer/i],
+    ["desktop", /^advanced\s+desktops?/i],
     ["aio", /^all\s+in\s+one\s+pc/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers\b/i],
     ["workstation", /^fixed\s+computer\s+workstation/i],

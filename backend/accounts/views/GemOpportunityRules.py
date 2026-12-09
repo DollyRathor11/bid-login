@@ -17,6 +17,11 @@ ALLOWED_CATEGORY_PATTERNS = (
         r"^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$",
         re.IGNORECASE,
     )),
+    # GeM renamed High End Desktop Computer to "Advanced Desktops".
+    ("high_end_desktop", "desktop", re.compile(
+        r"^advanced\s+deskto(?:ps?)?$",
+        re.IGNORECASE,
+    )),
     ("aio", "aio", re.compile(
         r"^all\s+in\s+one\s+pc(?:\s*\(v2\))?$",
         re.IGNORECASE,

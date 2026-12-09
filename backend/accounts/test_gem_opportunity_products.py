@@ -8,6 +8,7 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
         cases = {
             "Entry and Mid Level Desktop Computer (Q2)": "desktop",
             "High End Desktop Computer (Q2)": "desktop",
+            "Advanced Desktops (Q2)": "desktop",
             "All in One PC (V2) (Q2)": "aio",
             "Fixed Computer Workstation (Q2)": "workstation",
             "Toner Cartridges / Ink Cartridges (Q2)": "toner",

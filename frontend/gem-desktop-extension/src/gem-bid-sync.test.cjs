@@ -75,6 +75,11 @@ test("All In One Personal Computers follows the same quantity and bunch rules as
   assert.equal(opportunityResult(name + ", High End Desktop Computer (Q2)", "Total Quantity 2").eligible, true);
 });
 
+test("Advanced Desktops (GeM's new name for High End Desktop) is a desktop", () => {
+  assert.equal(opportunityResult("Advanced Desktops (Q2)", "Total Quantity 5").product_type, "desktop");
+  assert.equal(opportunityResult("Advanced Desktops (Q2)", "Total Quantity 4").reject, "quantity");
+});
+
 function knownBidHelpers() {
   const start = source.indexOf("const OPPORTUNITY_KNOWN_BIDS_KEY");
   const end = source.indexOf("function opportunityCardStartDate", start);
@@ -938,6 +943,8 @@ test('the seller-list card rules out only bids it can prove ineligible', () => {
   // Eligible-looking or unclear cards are left to the detail read.
   assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 8)), "");
   assert.equal(cardReject(card("High End Desktop Computer", 25)), "");
+  assert.equal(cardReject(card("Advanced Desktops", 25)), "");
+  assert.equal(cardReject(card("Advanced Deskto...", 25)), "");
   assert.equal(cardReject(card("A4 and Legal Size Multifunction Printer (MFP)", 1)), "");
   assert.equal(cardReject(card("Fixed Computer Workstation (V2)", 2)), "");
   assert.equal(cardReject(card("All in...", 2)), "");
