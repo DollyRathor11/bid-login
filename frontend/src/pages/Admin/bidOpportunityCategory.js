@@ -1,6 +1,7 @@
 const CATEGORY_PATTERNS = [
   ["entry_mid_desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
   ["high_end_desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
+  ["high_end_desktop", /^advanced\s+deskto(?:ps?)?$/i],
   ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
   ["aio_personal_computers", /^all\s+in\s+one\s+personal\s+computers$/i],
   ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
@@ -50,6 +51,11 @@ export const itemCategory = (row) => {
   }
   return matched[0] || "other";
 };
+
+// GeM renamed "High End Desktop Computer" to "Advanced Desktops"; bids saved
+// under the old name are shown with the new one.
+export const displayProductName = (name) => String(name || "")
+  .replace(/\bhigh\s+end\s+desktop\s+computer\b/gi, "Advanced Desktops");
 
 export const isSupportedOpportunity = (row) => itemCategory(row) !== "other";
 
