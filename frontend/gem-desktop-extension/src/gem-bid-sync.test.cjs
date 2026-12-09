@@ -122,7 +122,7 @@ test("accepts exactly the six approved opportunity categories", () => {
   const categories = [
     ["Entry and Mid Level Desktop Computer (Q2)", "desktop"],
     ["High End Desktop Computer (Q2)", "desktop"],
-    ["All in One PC (V2) (Q2)", "aio"],
+    ["All In One Personal Computers (Q2)", "aio"],
     ["Fixed Computer Workstation (Q2)", "workstation"],
     ["Toner Cartridges / Ink Cartridges (Q2)", "toner"],
     ["A4 and Legal Size Multifunction Printer (MFP) (Q2)", "printer"],
@@ -172,7 +172,7 @@ test("removes a bid when any one printer in it is Inkjet only, bunch bids includ
 
 test("receives a bunch bid filed under its first category of ours, with no minimum quantity", () => {
   const result = opportunityResult(
-    "All in One PC (V2) (Q2), Entry and Mid Level Desktop Computer (Q2), "
+    "All In One Personal Computers (Q2), Entry and Mid Level Desktop Computer (Q2), "
       + "A4 and Legal Size Multifunction Printer (MFP) (Q2)",
     "Total Quantity 3",
   );
@@ -252,10 +252,10 @@ test("a bunch with A3 MFP keeps its usual rules and must be delivered in Uttar P
 });
 
 test("receives a schedule-wise bunch (item wise evaluation) with other items when one of ours is in it", () => {
-  const items = "Office Chair (Q2), All in One PC (V2) (Q2), Steel Almirah (Q2)";
+  const items = "Office Chair (Q2), All In One Personal Computers (Q2), Steel Almirah (Q2)";
   // GeM's "Evaluation Schedules" table: Schedule N, Estimated Value, Item/Category, Quantity.
   const table = (aioQuantity) => "Evaluation Schedules Estimated Value Item/Category Quantity "
-    + `Schedule 1 5000 Office Chair 2 Schedule 2 300000 All In One Pc (v2) ${aioQuantity} Schedule 3 9000 Steel Almirah 3 `
+    + `Schedule 1 5000 Office Chair 2 Schedule 2 300000 All In One Personal Computers ${aioQuantity} Schedule 3 9000 Steel Almirah 3 `
     + "Technical Specifications";
   const itemWise = `Total Quantity 3 Evaluation Method Item wise evaluation ${table(6)}`;
   const result = opportunityResult(items, itemWise);
@@ -291,11 +291,11 @@ test("receives a schedule-wise bunch (item wise evaluation) with other items whe
 });
 
 test("a schedule-wise bid with one item of ours follows its quantity rule; with two or more, no quantity rule", () => {
-  const items = "Office Chair (Q2), All in One PC (V2) (Q2)";
+  const items = "Office Chair (Q2), All In One Personal Computers (Q2)";
   const text = (rows) => `Evaluation Method Item wise evaluation Evaluation Schedules ${rows} Technical Specifications`;
   // One item of ours: below 5 units of AIO is rejected, however many chairs.
-  assert.equal(opportunityResult(items, text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Pc (v2) 4")).reject, "quantity");
-  assert.equal(opportunityResult(items, text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Pc (v2) 5")).eligible, true);
+  assert.equal(opportunityResult(items, text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Personal Computers 4")).reject, "quantity");
+  assert.equal(opportunityResult(items, text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Personal Computers 5")).eligible, true);
   // ...unless it is a product with no minimum, such as a printer.
   assert.equal(opportunityResult("Office Chair (Q2), A4 and Legal Size Multifunction Printer (MFP) (Q2)",
     text("Schedule 1 5000 Office Chair 50 Schedule 2 20000 A4 And Legal Size Multifunction Printer (mfp) 1")).eligible, true);
@@ -303,7 +303,7 @@ test("a schedule-wise bid with one item of ours follows its quantity rule; with 
   assert.equal(opportunityResult(items, "Evaluation Method Item wise evaluation Total Quantity 30").reject, "quantity_unread");
   // A UPS is one of ours: AIO + UPS + chair is two items of ours, so no quantity rule.
   assert.equal(opportunityResult(`${items}, Line Interactive UPS with AVR (V2) (Q2)`,
-    text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Pc (v2) 2 Schedule 3 9000 Line Interactive Ups With Avr (v2) 9")).eligible, true);
+    text("Schedule 1 5000 Office Chair 50 Schedule 2 90000 All In One Personal Computers 2 Schedule 3 9000 Line Interactive Ups With Avr (v2) 9")).eligible, true);
   // A UPS alone with other items is still not received.
   assert.equal(opportunityResult("Office Chair (Q2), Line Interactive UPS with AVR (V2) (Q2)",
     text("Schedule 1 5000 Office Chair 50 Schedule 2 9000 Line Interactive Ups With Avr (v2) 9")).reject, "product");
@@ -330,8 +330,8 @@ test("rejects PAC Only even when it follows the final Q marker", () => {
 
 test("receives a bunch only when every item is ours or one of the exact UPS names", () => {
   const kept = {
-    "Line Interactive UPS with AVR (V2) (Q2), All in One PC (V2) (Q2)": "aio",
-    "Online UPS (?10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2), All in One PC (V2) (Q2)": "aio",
+    "Line Interactive UPS with AVR (V2) (Q2), All In One Personal Computers (Q2)": "aio",
+    "Online UPS (?10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2), All In One Personal Computers (Q2)": "aio",
     "Online UPS (≤10 KVA) Without Battery Conforming To IS 16242 (Part 1) (Q2), Fixed Computer Workstation (Q2)": "workstation",
   };
   for (const [category, productType] of Object.entries(kept)) {
@@ -340,10 +340,10 @@ test("receives a bunch only when every item is ours or one of the exact UPS name
     assert.equal(result.product_type, productType, category);
   }
   assert.equal(opportunityResult("Laptop (Q2), Tablet (Q2)").reject, "product");
-  assert.equal(opportunityResult("Line Interactive UPS With AVR (V3) (Q2), All in One PC (V2) (Q2)").reject, "product");
-  assert.equal(opportunityResult("Line Intractive UPS With AVR (Q2), All in One PC (V2) (Q2)").reject, "product");
-  assert.equal(opportunityResult("Online UPS (V2) (Q2), All in One PC (V2) (Q2)").reject, "product");
-  assert.equal(opportunityResult("Online UPS (≤20 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2), All in One PC (V2) (Q2)").reject, "product");
+  assert.equal(opportunityResult("Line Interactive UPS With AVR (V3) (Q2), All In One Personal Computers (Q2)").reject, "product");
+  assert.equal(opportunityResult("Line Intractive UPS With AVR (Q2), All In One Personal Computers (Q2)").reject, "product");
+  assert.equal(opportunityResult("Online UPS (V2) (Q2), All In One Personal Computers (Q2)").reject, "product");
+  assert.equal(opportunityResult("Online UPS (≤20 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2), All In One Personal Computers (Q2)").reject, "product");
   assert.equal(opportunityResult("Laptop (Q2), Line Interactive UPS With AVR (V2) (Q2)").reject, "product");
   assert.equal(opportunityResult("Interactive Panels with CPU (Q2) , Entry and Mid Level Desktop Computer (Q2)").reject, "product");
   assert.equal(opportunityResult("Line Interactive UPS With AVR (V2) (Q2), Online UPS (≤10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)").reject, "product");
@@ -961,8 +961,8 @@ test('the seller-list card rules out only bids it can prove ineligible', () => {
   assert.equal(cardReject(card("Entry and Mid Level Desktop Computer,Laptop - Notebook", 50)), "");
   assert.equal(cardReject(card("Interactive Panels with CPU,Entry and Mid Level...", 2)), "");
   // A bunch of our products and UPS is read from the detail, at any quantity.
-  assert.equal(cardReject(card("All in One PC (V2),A4 and Lega...", 2)), "");
-  assert.equal(cardReject(card("All in One PC (V2),Line Intera...", 1)), "");
+  assert.equal(cardReject(card("All In One Personal Computers,A4 and Lega...", 2)), "");
+  assert.equal(cardReject(card("All In One Personal Computers,Line Intera...", 1)), "");
 });
 
 test('an unfinished Bid To Be Participated scan is continued by the next scan', () => {
@@ -1183,4 +1183,10 @@ test("My Representation scan recovers at the same page and can be retried", () =
   assert.match(scan, /failedInARow >= 3[\s\S]*reloadOrFail\(page, failure, failure\)/);
   assert.match(scan, /catch \(paginationError\)[\s\S]*reloadOrFail\(page \+ 1/);
   assert.match(source, /resume\.mode === "representation" \? scanRepresentationPages : scanOpportunityPages/);
+});
+
+test("All in One PC (V2) is no longer received, alone or in a bunch", () => {
+  assert.equal(opportunityResult("All in One PC (V2) (Q2)", "Total Quantity 10").reject, "product");
+  assert.equal(opportunityResult("All in One PC (V2) (Q2), Entry and Mid Level Desktop Computer (Q2)", "Total Quantity 10").reject, "product");
+  assert.equal(opportunityResult("All In One Personal Computers (Q2)", "Total Quantity 10").product_type, "aio");
 });
