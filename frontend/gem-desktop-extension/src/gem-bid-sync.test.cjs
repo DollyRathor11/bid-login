@@ -75,6 +75,11 @@ test("All In One Personal Computers follows the same quantity and bunch rules as
   assert.equal(opportunityResult(name + ", High End Desktop Computer (Q2)", "Total Quantity 2").eligible, true);
 });
 
+test("Advanced Desktops (GeM's new name for High End Desktop) is a desktop", () => {
+  assert.equal(opportunityResult("Advanced Desktops (Q2)", "Total Quantity 5").product_type, "desktop");
+  assert.equal(opportunityResult("Advanced Desktops (Q2)", "Total Quantity 4").reject, "quantity");
+});
+
 function knownBidHelpers() {
   const start = source.indexOf("const OPPORTUNITY_KNOWN_BIDS_KEY");
   const end = source.indexOf("function opportunityCardStartDate", start);
@@ -203,6 +208,29 @@ test("receives A3 MFP only alone, with no rule except delivery in Uttar Pradesh"
   }
   // Other products keep their rules.
   assert.equal(opportunityResult("High End Desktop Computer (Q2)", "Total Quantity 2", 0, 90, lucknow).reject, "quantity");
+});
+
+test("receives Scanners (V3) and Wide Format CAD/GIS Plotter Printer only when delivered in Uttar Pradesh", () => {
+  const lucknow = "1 Collectorate, Lucknow 226001 1 30";
+  const desktop = "High End Desktop Computer (Q2)";
+  for (const [item, product] of [
+    ["Scanners (V3) (Q2)", "scanner"],
+    ["Wide Format CAD/GIS Plotter Printer (Q2)", "plotter"],
+  ]) {
+    const result = opportunityResult(item, "Total Quantity 1", 0, 90, lucknow);
+    assert.equal(result.eligible, true, item);
+    assert.equal(result.product_type, product, item);
+    // No quantity, 120-day or PAC rule.
+    assert.equal(opportunityResult(item, "No units listed", 0, 180, lucknow).eligible, true, item);
+    assert.equal(opportunityResult(`${item} (PAC Only)`, "Total Quantity 1", 0, 90, lucknow).eligible, true, item);
+    for (const address of ["New Delhi 110001", "Dehradun 248001", "Test Address"]) {
+      assert.equal(opportunityResult(item, "Total Quantity 1", 0, 90, address).reject, "location", `${item} ${address}`);
+    }
+    // In a bunch the whole bid must be delivered in UP.
+    assert.equal(opportunityResult(`${desktop}, ${item}`, "", 0, 90, lucknow).eligible, true, item);
+    assert.equal(opportunityResult(`${desktop}, ${item}`, "", 0, 90, "New Delhi 110001").reject, "location", item);
+  }
+  assert.equal(opportunityResult("Barcode Scanner (Q2)", "Total Quantity 1", 0, 90, lucknow).reject, "product");
 });
 
 test("a bunch with A3 MFP keeps its usual rules and must be delivered in Uttar Pradesh", () => {
@@ -915,6 +943,8 @@ test('the seller-list card rules out only bids it can prove ineligible', () => {
   // Eligible-looking or unclear cards are left to the detail read.
   assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 8)), "");
   assert.equal(cardReject(card("High End Desktop Computer", 25)), "");
+  assert.equal(cardReject(card("Advanced Desktops", 25)), "");
+  assert.equal(cardReject(card("Advanced Deskto...", 25)), "");
   assert.equal(cardReject(card("A4 and Legal Size Multifunction Printer (MFP)", 1)), "");
   assert.equal(cardReject(card("Fixed Computer Workstation (V2)", 2)), "");
   assert.equal(cardReject(card("All in...", 2)), "");

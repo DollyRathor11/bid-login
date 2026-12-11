@@ -1,6 +1,7 @@
 const CATEGORY_PATTERNS = [
   ["entry_mid_desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
   ["high_end_desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
+  ["high_end_desktop", /^advanced\s+deskto(?:ps?)?$/i],
   ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
   ["aio_personal_computers", /^all\s+in\s+one\s+personal\s+computers$/i],
   ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
@@ -8,9 +9,12 @@ const CATEGORY_PATTERNS = [
   ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
 ];
 
-// A3 MFP: alone, or inside a bunch (which must then be delivered in UP).
+// UP-only products (A3 MFP, Scanners (V3), Wide Format CAD/GIS Plotter
+// Printer): alone, or inside a bunch (which must then be delivered in UP).
 const A3_PATTERNS = [
   ["a3_mfp", /^a3\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
+  ["scanner", /^scanners?(?:\s*\(?\s*v3\s*\)?)?$/i],
+  ["plotter", /^wide\s+format\s+cad\s*(?:\/|and)?\s*gis\s+plotter(?:\s+p[a-z]*)?(?:\s*\(\s*v\d+\s*\))?$/i],
 ];
 
 // UPS is allowed only inside a bunch, and only under these exact GeM names.
@@ -47,6 +51,11 @@ export const itemCategory = (row) => {
   }
   return matched[0] || "other";
 };
+
+// GeM renamed "High End Desktop Computer" to "Advanced Desktops"; bids saved
+// under the old name are shown with the new one.
+export const displayProductName = (name) => String(name || "")
+  .replace(/\bhigh\s+end\s+desktop\s+computer\b/gi, "Advanced Desktops");
 
 export const isSupportedOpportunity = (row) => itemCategory(row) !== "other";
 

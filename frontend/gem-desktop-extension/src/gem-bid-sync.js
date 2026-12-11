@@ -294,7 +294,11 @@
   // schedule-wise bunches, so bunch bids rejected by earlier scans are read
   // again once. V4: schedule bids first read while the live server still ran
   // the old rules were rejected there; reading them again saves them to it.
-  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV4";
+  // V5: Scanners (V3) and Wide Format CAD/GIS Plotter Printer bids rejected
+  // before they became our products are read again once.
+  // V6: GeM renamed High End Desktop Computer to "Advanced Desktops"; bids
+  // rejected under the new name before it was matched are read again once.
+  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV6";
   // Bids read by the scan in progress. They only become "known" once that
   // scan completes; an interrupted run must not hide the pages it never read.
   const OPPORTUNITY_RUN_BIDS_KEY = "gemOpportunityRunBids";
@@ -343,6 +347,7 @@
   const OPPORTUNITY_CARD_ITEM_NAMES = [
     ["desktop", "entry and mid level desktop computer"],
     ["desktop", "high end desktop computer"],
+    ["desktop", "advanced desktops"],
     ["aio", "all in one pc (v2)"],
     ["aio", "all in one personal computers"],
     ["workstation", "fixed computer workstation"],
@@ -351,6 +356,8 @@
   ];
   const A3_CARD_ITEM_NAMES = [
     ["a3_mfp", "a3 size multifunction printer (mfp)"],
+    ["scanner", "scanners (v3)"],
+    ["plotter", "wide format cad/gis plotter printer"],
   ];
   const BUNCH_ONLY_CARD_ITEM_NAMES = [
     ["ups", "line interactive ups with avr (v2)"],
@@ -2105,17 +2112,22 @@
   const OPPORTUNITY_PRODUCTS = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
+    ["desktop", /^advanced\s+deskto(?:ps?)?$/i],
     ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
     ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
   ];
-  // A3 MFP: alone it follows no rule but delivery in Uttar Pradesh; inside a
-  // bunch the bunch keeps its usual rules and must also be delivered in UP.
+  // UP-only products (A3 MFP, Scanners (V3), Wide Format CAD/GIS Plotter
+  // Printer): alone they follow no rule but delivery in Uttar Pradesh; inside
+  // a bunch the bunch keeps its usual rules and must also be delivered in UP.
   const A3_PRODUCTS = [
     ["a3_mfp", /^a3\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
+    ["scanner", /^scanners?(?:\s*\(?\s*v3\s*\)?)?$/i],
+    ["plotter", /^wide\s+format\s+cad\s*(?:\/|and)?\s*gis\s+plotter(?:\s+p[a-z]*)?(?:\s*\(\s*v\d+\s*\))?$/i],
   ];
+  const UP_ONLY_PRODUCTS = new Set(A3_PRODUCTS.map(([product]) => product));
   // UPS categories are received only inside a bunch bid, never on their own,
   // and only under these exact GeM names.
   const BUNCH_ONLY_PRODUCTS = [
@@ -2126,19 +2138,22 @@
   const OPPORTUNITY_CATEGORIES = [
     ["Entry/Mid Desktop", "Entry and Mid Level Desktop", /entry\s+and\s+mid.*desktop/i],
     ["High-End Desktop", "High End Desktop", /high\s+end.*desktop/i],
+    ["Advanced Desktops", "Advanced Desktops", /advanced\s+desktops?/i],
     ["Workstation", "Fixed Computer Workstation", /fixed\s+computer\s+workstation/i],
     ["Printer", "A4 and Legal Size Multifunction Printer", /a4\s+and\s+legal\s+size\s+multifunction\s+printer/i],
     ["Toner", "Toner Cartridges / Ink Cartridges", /toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["AIO", "All in One PC", /all\s+in\s+one\s+pc/i],
     ["AIO", AIO_PERSONAL_COMPUTERS, /^all\s+in\s+one\s+personal\s+computers$/i],
     ["A3 MFP", "A3 Size Multifunction Printer", /a3\s+size\s+multifunction\s+printer/i],
+    ["Scanner", "Scanners", /^scanners?\s*\(?\s*v3\b/i],
+    ["Plotter", "Wide Format CAD", /wide\s+format\s+cad\s*\/?\s*gis\s+plotter/i],
   ];
 
   // Printer bids are received at any quantity and however far off they end;
   // Workstation bids at any quantity. Every other rule still applies.
-  // A3 MFP has neither rule (its only rule is delivery in Uttar Pradesh).
-  const NO_MINIMUM_QUANTITY_PRODUCTS = new Set(["printer", "workstation", "a3_mfp"]);
-  const NO_DAY_LIMIT_PRODUCTS = new Set(["printer", "a3_mfp"]);
+  // UP-only products have neither rule (their only rule is delivery in UP).
+  const NO_MINIMUM_QUANTITY_PRODUCTS = new Set(["printer", "workstation", ...UP_ONLY_PRODUCTS]);
+  const NO_DAY_LIMIT_PRODUCTS = new Set(["printer", ...UP_ONLY_PRODUCTS]);
 
   // Uttar Pradesh PIN codes: 201xxx-285xxx, less the Uttarakhand ranges
   // inside them (246, 248, 249, 263 and parts of 244, 247 and 262).
@@ -2168,12 +2183,15 @@
   const SCHEDULE_ITEM_NAMES = [
     ["desktop", /^entry\s+and\s+mid\s+level\s+desktop\s+computer/i],
     ["desktop", /^high\s+end\s+desktop\s+computer/i],
+    ["desktop", /^advanced\s+desktops?/i],
     ["aio", /^all\s+in\s+one\s+pc/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers\b/i],
     ["workstation", /^fixed\s+computer\s+workstation/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],
     ["printer", /^a4\s+and\s+legal\s+size\s+multifunction\s+printer\s*\(\s*mfp\s*\)/i],
     ["a3_mfp", /^a3\s+size\s+multifunction\s+printer\s*\(\s*mfp\s*\)/i],
+    ["scanner", /^scanners?\s*\(\s*v3\s*\)/i],
+    ["plotter", /^wide\s+format\s+cad\s*\/?\s*gis\s+plotter(?:\s+printers?)?/i],
   ];
 
   // Our schedules of a schedule-wise bid, each with its own quantity.
@@ -2223,7 +2241,7 @@
       || (isBunch ? BUNCH_ONLY_PRODUCTS.find(([, pattern]) => pattern.test(category)) : null)
       || null
     ));
-    const hasA3 = matchedProducts.some((match) => match?.[0] === "a3_mfp");
+    const hasA3 = matchedProducts.some((match) => UP_ONLY_PRODUCTS.has(match?.[0]));
     // GeM "Evaluation Method: Item wise evaluation": every item is its own
     // schedule and a seller quotes only its own items, so the bunch's other
     // categories do not matter. GeM writes it as "Evaluation Method Item wise

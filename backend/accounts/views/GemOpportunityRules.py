@@ -17,6 +17,11 @@ ALLOWED_CATEGORY_PATTERNS = (
         r"^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$",
         re.IGNORECASE,
     )),
+    # GeM renamed High End Desktop Computer to "Advanced Desktops".
+    ("high_end_desktop", "desktop", re.compile(
+        r"^advanced\s+deskto(?:ps?)?$",
+        re.IGNORECASE,
+    )),
     ("aio", "aio", re.compile(
         r"^all\s+in\s+one\s+pc(?:\s*\(v2\))?$",
         re.IGNORECASE,
@@ -47,7 +52,18 @@ A3_CATEGORY_PATTERNS = (
         r"^a3\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$",
         re.IGNORECASE,
     )),
+    # Scanners (V3) and Wide Format CAD/GIS Plotter Printer follow the same
+    # UP-only rule as A3 MFP.
+    ("scanner", "scanner", re.compile(
+        r"^scanners?(?:\s*\(?\s*v3\s*\)?)?$",
+        re.IGNORECASE,
+    )),
+    ("plotter", "plotter", re.compile(
+        r"^wide\s+format\s+cad\s*(?:/|and)?\s*gis\s+plotter(?:\s+p[a-z]*)?(?:\s*\(\s*v\d+\s*\))?$",
+        re.IGNORECASE,
+    )),
 )
+UP_ONLY_PRODUCTS = frozenset(product_type for _, product_type, _ in A3_CATEGORY_PATTERNS)
 
 
 # UPS categories are received only inside a bunch bid, never on their own,
@@ -104,8 +120,9 @@ def classify_opportunity_item(value, schedule_wise=False):
     if not categories:
         return None
     is_bunch = len(categories) > 1
-    # PAC Only does not stop an A3 MFP bid, which has no rule but location.
-    is_a3 = not is_bunch and _category_key_and_product(categories[0])[1] == "a3_mfp"
+    # PAC Only does not stop a UP-only bid (A3 MFP, Scanner, Plotter), which
+    # has no rule but location.
+    is_a3 = not is_bunch and _category_key_and_product(categories[0])[1] in UP_ONLY_PRODUCTS
     if has_pac_only(raw) and not is_a3:
         return None
     classified = [_category_key_and_product(category, is_bunch) for category in categories]

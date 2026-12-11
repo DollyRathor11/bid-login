@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { FaTrash } from "react-icons/fa";
-import { isSupportedOpportunity, itemCategory } from "./bidOpportunityCategory";
+import { displayProductName, isSupportedOpportunity, itemCategory } from "./bidOpportunityCategory";
 import { BidNoCell, CorrigendumCell, DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
@@ -24,7 +24,7 @@ export default function AdminBidToBeParticipated() {
   const [assigning, setAssigning] = useState(false);
   const [manualType, setManualType] = useState("");
   const itemLabels = {
-    high_end_desktop: "High End Desktop Computer",
+    high_end_desktop: "Advanced Desktops",
     entry_mid_desktop: "Entry and Mid Level Desktop Computer",
     printer: "A4 and Legal Size MFP", aio: "All in One PC (V2)", workstation: "Fixed Computer Workstation",
     aio_personal_computers: "All In One Personal Computers",
@@ -273,7 +273,7 @@ export default function AdminBidToBeParticipated() {
             <BidNoCell row={row} className="px-4 py-3" />
             <DateCell value={row.bid_date} className="px-4 py-3" />
             <DateCell value={row.end_date} className="px-4 py-3" />
-            <td className="max-w-xs px-4 py-3 text-sm font-medium text-slate-800">{row.product_name}<ScheduleBidTag row={row} /></td>
+            <td className="max-w-xs px-4 py-3 text-sm font-medium text-slate-800">{displayProductName(row.product_name)}<ScheduleBidTag row={row} /></td>
             <CorrigendumCell row={row} className="px-4 py-3" />
             <td className="px-4 py-3 text-center">
               {row.is_assigned

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { itemCategory } from "./bidOpportunityCategory.js";
+import { displayProductName, itemCategory } from "./bidOpportunityCategory.js";
 
 test("shows a bunch of only our categories and UPS as Bunch Bid", () => {
   assert.equal(itemCategory({
@@ -26,6 +26,7 @@ test("does not treat a legacy false bunch flag on a single printer as Bunch Bid"
 
 test("keeps ordinary desktop categories unchanged", () => {
   assert.equal(itemCategory({ product_name: "High End Desktop Computer" }), "high_end_desktop");
+  assert.equal(itemCategory({ product_name: "Advanced Desktops" }), "high_end_desktop");
   assert.equal(itemCategory({ product_name: "Entry and Mid Level Desktop Computer" }), "entry_mid_desktop");
   assert.equal(itemCategory({ product_name: "Desktop Computer" }), "other");
 });
@@ -35,6 +36,9 @@ test("shows an all-approved bunch as Bunch Bid, A3 alone as A3 MFP, A3 in a bunc
     product_name: "All in One PC (V2), Entry and Mid Level Desktop Computer, A4 and Legal Size Multifunction Printer (MFP)",
   }), "bunch_bid");
   assert.equal(itemCategory({ product_name: "A3 Size Multifunction Printer (MFP)" }), "a3_mfp");
+  assert.equal(itemCategory({ product_name: "Scanners (V3)" }), "scanner");
+  assert.equal(itemCategory({ product_name: "Wide Format CAD/GIS Plotter Printer" }), "plotter");
+  assert.equal(itemCategory({ product_name: "Scanners (V3), High End Desktop Computer" }), "bunch_bid");
   assert.equal(itemCategory({
     product_name: "A3 Size Multifunction Printer (MFP), A4 and Legal Size Multifunction Printer (MFP)",
   }), "bunch_bid");
@@ -54,4 +58,9 @@ test("shows a schedule-wise bunch with one of our items as Schedule Bids", () =>
   assert.equal(itemCategory({ product_name: "All in One PC (V2), Line Interactive UPS with AVR (V2)", schedule_wise: true }), "schedule_bid");
   assert.equal(itemCategory({ product_name: "Laptop, Line Interactive UPS with AVR (V2)", schedule_wise: true }), "other");
   assert.equal(itemCategory({ product_name: "All in One PC (V2)", schedule_wise: true }), "aio");
+});
+
+test("shows High End Desktop Computer under GeM's new name", () => {
+  assert.equal(displayProductName("High End Desktop Computer (Q2), Office Chair"), "Advanced Desktops (Q2), Office Chair");
+  assert.equal(displayProductName("Entry and Mid Level Desktop Computer"), "Entry and Mid Level Desktop Computer");
 });

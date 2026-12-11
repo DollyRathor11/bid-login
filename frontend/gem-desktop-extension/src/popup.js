@@ -312,7 +312,7 @@ const REJECT_REASON_LABELS = {
   quantity: "Quantity below 5",
   quantity_unread: "Quantity could not be read",
   pac: "PAC Only",
-  location: "Delivery location not allowed (bids with A3 MFP: outside Uttar Pradesh)",
+  location: "Delivery location not allowed (bids with A3 MFP / Scanner / Plotter: outside Uttar Pradesh)",
   date: "Start date not readable / in the future",
   expired: "Bid already ended",
   over120: "Ends more than 120 days away",
