@@ -9,7 +9,11 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
             "Entry and Mid Level Desktop Computer (Q2)": "desktop",
             "High End Desktop Computer (Q2)": "desktop",
             "Advanced Desktops (Q2)": "desktop",
+<<<<<<< HEAD
             "All in One PC (V2) (Q2)": "aio",
+=======
+            "All In One Personal Computers (Q2)": "aio",
+>>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
             "Fixed Computer Workstation (Q2)": "workstation",
             "Toner Cartridges / Ink Cartridges (Q2)": "toner",
             "A4 and Legal Size Multifunction Printer (MFP) (Q2)": "printer",
@@ -31,12 +35,12 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
 
     def test_keeps_bunch_whose_every_category_is_approved_or_ups(self):
         cases = {
-            "All in One PC (V2) (Q2), Entry and Mid Level Desktop Computer (Q2), "
+            "All In One Personal Computers (Q2), Entry and Mid Level Desktop Computer (Q2), "
             "A4 and Legal Size Multifunction Printer (MFP) (Q2)": "aio",
-            "All in One PC (V2), Line Interactive UPS with AVR (V2)": "aio",
+            "All In One Personal Computers, Line Interactive UPS with AVR (V2)": "aio",
             "Line Interactive UPS with AVR (V2), A4 and Legal Size Multifunction Printer (MFP)": "printer",
-            "All in One PC (V2) (Q2), Online UPS (?10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)": "aio",
-            "All in One PC (V2) (Q2), Online UPS (<=10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)": "aio",
+            "All In One Personal Computers (Q2), Online UPS (?10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)": "aio",
+            "All In One Personal Computers (Q2), Online UPS (<=10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)": "aio",
             "Online UPS (≤10 KVA) Without Battery Conforming To IS 16242 (Part 1), Fixed Computer Workstation": "workstation",
         }
         for item, product_type in cases.items():
@@ -50,9 +54,9 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
         for item in [
             "Interactive Panels with CPU (Q2) , Entry and Mid Level Desktop Computer (Q2)",
             "Laptop (Q2), Line Interactive UPS With AVR (V2) (Q2)",
-            "All in One PC (V2) (Q2), Line Intractive UPS With AVR (Q2)",
-            "All in One PC (V2) (Q2), Online UPS (V2) (Q2)",
-            "All in One PC (V2) (Q2), Online UPS (Q2)",
+            "All In One Personal Computers (Q2), Line Intractive UPS With AVR (Q2)",
+            "All In One Personal Computers (Q2), Online UPS (V2) (Q2)",
+            "All In One Personal Computers (Q2), Online UPS (Q2)",
             "Line Interactive UPS With AVR (V2) (Q2), "
             "Online UPS (≤10 KVA) With Battery Conforming To IS 16242 (Part 1) (Q2)",
         ]:
@@ -69,7 +73,7 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
         ))
 
     def test_schedule_wise_bunch_may_hold_other_items(self):
-        item = "Office Chair (Q2), All in One PC (V2) (Q2), Steel Almirah (Q2)"
+        item = "Office Chair (Q2), All In One Personal Computers (Q2), Steel Almirah (Q2)"
         self.assertIsNone(classify_opportunity_item(item))
         result = classify_opportunity_item(item, schedule_wise=True)
         self.assertEqual(result["product_type"], "aio")
@@ -82,3 +86,14 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
         ))
         self.assertIsNone(classify_opportunity_item("Office Chair (Q2)", schedule_wise=True))
 
+    def test_all_in_one_pc_v2_is_not_received(self):
+        for item in [
+            "All in One PC (V2) (Q2)",
+            "All in One PC (V2) (Q2), Entry and Mid Level Desktop Computer (Q2)",
+            "All in One PC (V2), Line Interactive UPS with AVR (V2)",
+        ]:
+            with self.subTest(item=item):
+                self.assertIsNone(classify_opportunity_item(item))
+        self.assertIsNone(classify_opportunity_item(
+            "Office Chair (Q2), All in One PC (V2) (Q2)", schedule_wise=True
+        ))

@@ -26,15 +26,23 @@ export default function AdminBidToBeParticipated() {
   const itemLabels = {
     high_end_desktop: "Advanced Desktops",
     entry_mid_desktop: "Entry and Mid Level Desktop Computer",
-    printer: "A4 and Legal Size MFP", aio: "All in One PC (V2)", workstation: "Fixed Computer Workstation",
+    printer: "A4 and Legal Size MFP", workstation: "Fixed Computer Workstation",
     aio_personal_computers: "All In One Personal Computers",
     toner: "Toner / Ink Cartridges", a3_mfp: "A3 Size Printer MFP", bunch_bid: "Bunch Bid",
+<<<<<<< HEAD
     schedule_bid: "Schedule Bids", manual: "Manual Bids", boq: "BOQ", bunch: "Bunch Bid",
   };
   const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
   const itemTypes = [...itemOrder, "manual", "boq"];
   const categoryForRow = row => row.manual_document_type === "boq" ? "boq"
     : row.product_type === "manual" ? "bunch" : itemCategory(row);
+=======
+    scanner: "Scanners (V3)", plotter: "Wide Format CAD/GIS Plotter Printer",
+    schedule_bid: "Schedule Bids",
+  };
+  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "scanner", "plotter", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
+  const itemTypes = itemOrder;
+>>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
   const filteredRows = itemFilter === "all"
     ? rows
     : rows.filter((row) => categoryForRow(row) === itemFilter);
