@@ -51,6 +51,7 @@ def _data(row):
         "end_date": row.end_date.isoformat() if row.end_date else "",
         "product_name": _clean_item(row.product_name),
         "product_type": row.product_type,
+        "manual_document_type": row.manual_document_type,
         "schedule_wise": row.schedule_wise,
         "pdf_url": row.pdf_url,
         **corrigendum_data(row),

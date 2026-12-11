@@ -5,6 +5,7 @@ import { BidNoCell, CorrigendumCell, DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
+import ManualBidForm, { fetchManualBids } from "./ManualBidForm";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 export default function AdminBidToBeParticipated() {
@@ -21,20 +22,30 @@ export default function AdminBidToBeParticipated() {
   const [selectedIds, setSelectedIds] = useState([]);
   const [selectedDeleteIds, setSelectedDeleteIds] = useState([]);
   const [assigning, setAssigning] = useState(false);
+  const [manualType, setManualType] = useState("");
   const itemLabels = {
     high_end_desktop: "Advanced Desktops",
     entry_mid_desktop: "Entry and Mid Level Desktop Computer",
     printer: "A4 and Legal Size MFP", workstation: "Fixed Computer Workstation",
     aio_personal_computers: "All In One Personal Computers",
     toner: "Toner / Ink Cartridges", a3_mfp: "A3 Size Printer MFP", bunch_bid: "Bunch Bid",
+<<<<<<< HEAD
+    schedule_bid: "Schedule Bids", manual: "Manual Bids", boq: "BOQ", bunch: "Bunch Bid",
+  };
+  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
+  const itemTypes = [...itemOrder, "manual", "boq"];
+  const categoryForRow = row => row.manual_document_type === "boq" ? "boq"
+    : row.product_type === "manual" ? "bunch" : itemCategory(row);
+=======
     scanner: "Scanners (V3)", plotter: "Wide Format CAD/GIS Plotter Printer",
     schedule_bid: "Schedule Bids",
   };
   const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "scanner", "plotter", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
   const itemTypes = itemOrder;
+>>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
   const filteredRows = itemFilter === "all"
     ? rows
-    : rows.filter((row) => itemCategory(row) === itemFilter);
+    : rows.filter((row) => categoryForRow(row) === itemFilter);
   const toggleBid = (id) => setSelectedIds((current) => {
     if (current.includes(id)) return current.filter((value) => value !== id);
     setError("");
@@ -171,7 +182,29 @@ export default function AdminBidToBeParticipated() {
         });
         const data = await response.json().catch(() => ({}));
         if (!response.ok) throw new Error(data.error || "Eligible bids could not be loaded.");
-        if (active) { setRows((data.results || []).filter(isSupportedOpportunity)); setError(""); }
+        const headers = { Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` };
+        const [manual, boqs] = await Promise.all([
+          fetchManualBids(headers).catch(() => null),
+          fetchManualBids(headers, "boq").catch(() => null),
+        ]);
+        if (active) {
+          const scanned = (data.results || []).filter(row => row.product_type !== "manual" && isSupportedOpportunity(row));
+          const manualRows = manual?.results || [];
+          const boqRows = boqs?.results || [];
+          const boqByNumber = new Map(boqRows.map(row => [row.bid_no.toLowerCase(), row]));
+          const combined = new Map();
+          manualRows.forEach(row => combined.set(row.bid_no.toLowerCase(), row));
+          scanned.forEach(row => {
+            const key = row.bid_no.toLowerCase();
+            combined.set(key, boqByNumber.get(key) || row);
+          });
+          boqRows.forEach(row => {
+            const key = row.bid_no.toLowerCase();
+            if (!combined.has(key)) combined.set(key, row);
+          });
+          setRows([...combined.values()]);
+          setError("");
+        }
         const assignmentResponse = await fetch(`${API_BASE}/gem/bid-assignments/`, {
           headers: { Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` },
         });
@@ -184,20 +217,31 @@ export default function AdminBidToBeParticipated() {
     return () => { active = false; window.clearInterval(timer); };
   }, []);
   const { pageRows, pageCount, currentPage, offset } = paginate(filteredRows, page);
+  const firstUnassignedRowIndex = pageRows.findIndex((row) => !row.is_assigned);
 
   return (
     <div className="bg-white">
       <div className="border-b border-gray-200 px-5 py-4">
         <h2 className="text-lg font-bold text-slate-900">Bid To Be Participated</h2>
-        <div className="mt-4 flex items-center gap-3">
+        <div className="mt-4 flex flex-wrap items-center gap-3">
           <label htmlFor="item-filter" className="text-sm font-semibold text-slate-700">Item:</label>
           <select id="item-filter" value={itemFilter} onChange={(event) => { setItemFilter(event.target.value); setPage(1); }}
             className="min-w-48 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500">
             <option value="all">All Items ({rows.length})</option>
             {itemTypes.map((type) => <option key={type} value={type}>
-              {itemLabels[type] || type} ({rows.filter((row) => itemCategory(row) === type).length})
+              {itemLabels[type] || type} ({rows.filter((row) => categoryForRow(row) === type).length})
             </option>)}
           </select>
+          <ManualBidForm documentType={manualType || (itemFilter === "boq" ? "boq" : "bunch")}
+            onDocumentTypeChange={setManualType} onAdded={row => {
+            setRows(current => row.is_assigned
+              ? current.filter(item => item.id !== row.id)
+              : [row, ...current.filter(item => item.id !== row.id)]);
+            const uploadedType = row.manual_document_type || manualType || (itemFilter === "boq" ? "boq" : "bunch");
+            setItemFilter(uploadedType);
+            setPage(1);
+            setSuccess(`${itemLabels[uploadedType] || "Bid"} PDF uploaded.`);
+          }} />
         </div>
       </div>
       {error && <div className="m-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
@@ -230,7 +274,7 @@ export default function AdminBidToBeParticipated() {
           <tbody>{pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-middle even:bg-slate-50/60 hover:bg-blue-50/40">
             <td className="px-4 py-3 text-center">
               <input type="checkbox" aria-label={`Select bid ${row.bid_no}`} checked={selectedIds.includes(row.id)}
-                disabled={assigning} onChange={() => toggleBid(row.id)}
+                disabled={assigning || row.is_assigned} onChange={() => toggleBid(row.id)}
                 className="h-4 w-4 accent-blue-600" />
             </td>
             <td className="px-4 py-3 text-sm font-semibold text-slate-500">{offset + index + 1}</td>
@@ -240,7 +284,9 @@ export default function AdminBidToBeParticipated() {
             <td className="max-w-xs px-4 py-3 text-sm font-medium text-slate-800">{displayProductName(row.product_name)}<ScheduleBidTag row={row} /></td>
             <CorrigendumCell row={row} className="px-4 py-3" />
             <td className="px-4 py-3 text-center">
-              {index === 0 && <select value="" disabled={assigning}
+              {row.is_assigned
+                ? <span className="text-sm font-medium text-slate-600">Assigned to {row.assigned_to_username}</span>
+                : index === firstUnassignedRowIndex && <select value="" disabled={assigning}
                 onChange={(event) => assignBids(row, event.target.value)}
                 className="w-56 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 shadow-sm outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100 disabled:cursor-wait disabled:bg-gray-100">
                 <option value="">{assigning ? "Assigning..." : "Select user..."}</option>
