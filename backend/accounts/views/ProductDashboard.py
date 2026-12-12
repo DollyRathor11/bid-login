@@ -40,6 +40,32 @@ def admin_post_bid_summary(request):
     })
 
 
+@require_http_methods(["GET"])
+def admin_missed_bids(request):
+    """The Bids Missed list: assigned bids whose End Date passed without
+    being participated or approved, latest End Date first."""
+    from ..dashboard_metrics import PRODUCTS
+    from .GemAssignments import _assignment_data, missed_assignments
+    from .Gem import _require_role
+
+    _, error = _require_role(request, {"admin"})
+    if error:
+        return error
+    product = request.GET.get("product", "all")
+    if product == "bunch":
+        product = "bunch_bid"
+    if product not in ("all", "bunch_bid", *PRODUCTS):
+        return JsonResponse({"error": "Unknown product"}, status=400)
+    username = request.GET.get("user", "").strip()
+    rows = [
+        row for row in missed_assignments()
+        if (product == "all" or row.opportunity.product_type == product)
+        and (not username or row.assigned_to.username == username)
+    ]
+    rows.sort(key=lambda row: row.opportunity.end_date, reverse=True)
+    return JsonResponse({"results": [_assignment_data(row) for row in rows]})
+
+
 MODELS = {
     "desktop": DesktopBid,
     "workstation": WorkstationBid,

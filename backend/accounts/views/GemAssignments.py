@@ -99,7 +99,7 @@ def missed_assignments():
     """Assigned bids whose End Date passed without being participated
     (or approved in any product): the bid was missed."""
     rows = list(
-        GemBidAssignment.objects.select_related("opportunity", "assigned_to")
+        GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now())
         .exclude(status__in=["participated", "skipped"])
     )
