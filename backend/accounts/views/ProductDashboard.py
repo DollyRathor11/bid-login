@@ -12,7 +12,7 @@ from ..models import DesktopBid, PrinterBid, WorkstationBid
 @require_http_methods(["GET"])
 def admin_post_bid_summary(request):
     from ..dashboard_metrics import PRODUCTS
-    from .GemAssignments import user_visible_assignments
+    from .GemAssignments import missed_assignments, user_visible_assignments
     from .Gem import _require_role
     from ..models import User
     from collections import Counter
@@ -27,10 +27,16 @@ def admin_post_bid_summary(request):
         return JsonResponse({"error": "Unknown product"}, status=400)
     assignments = [row for row in user_visible_assignments() if product == "all" or row.opportunity.product_type == product]
     counts = Counter(row.assigned_to.username for row in assignments)
+    # Missed: assigned, End Date passed, never participated or approved.
+    missed = [row for row in missed_assignments() if product == "all" or row.opportunity.product_type == product]
+    missed_counts = Counter(row.assigned_to.username for row in missed)
     return JsonResponse({
         "management_count": User.objects.filter(role="management").count(),
+        # Active: assigned bids still open (assigned_total stays the active count).
         "assigned_total": len(assignments),
         "assigned_by_user": dict(counts),
+        "missed_total": len(missed),
+        "missed_by_user": dict(missed_counts),
     })
 
 

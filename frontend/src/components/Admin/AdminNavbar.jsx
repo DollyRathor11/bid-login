@@ -26,6 +26,7 @@ import {
   FaShieldAlt,
   FaTags,
   FaBan,
+  FaCalendarTimes,
 } from "react-icons/fa";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -482,7 +483,9 @@ const AdminHome = () => {
         <MetricCard onClick={() => navigate("/admin-dashboard/add-user")} icon={<FaUsers className="text-violet-600" />} num={userCount} label="Total Users Registered" gradient="bg-gradient-to-br from-violet-500 to-violet-600" iconBg="bg-violet-100" loading={accountsLoading} />
         <MetricCard onClick={() => navigate("/admin-dashboard/add-analyser")} icon={<FaUserTie className="text-cyan-600" />} num={analyserCount} label="Total Analysers Registered" gradient="bg-gradient-to-br from-cyan-500 to-cyan-600" iconBg="bg-cyan-100" loading={accountsLoading} />
         <MetricCard onClick={() => navigate("/admin-dashboard/add-management")} icon={<FaUserTie className="text-indigo-600" />} num={postBidSummary?.management_count} label="Total Management Registered" gradient="bg-gradient-to-br from-indigo-500 to-indigo-600" iconBg="bg-indigo-100" loading={postBidLoading} />
-        {!selectedAnalyser && <MetricCard icon={<FaFileInvoiceDollar className="text-teal-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.assigned_by_user[selectedUser] ?? 0 : postBidSummary.assigned_total) : null} label={selectedUser ? `Post-Bid Assignments (${selectedUser})` : "Total Post-Bid Assignments"} gradient="bg-gradient-to-br from-teal-500 to-teal-600" iconBg="bg-teal-100" loading={postBidLoading} />}
+        {/* Active = all post-bid assignments minus the missed ones (End Date passed, never participated). */}
+        {!selectedAnalyser && <MetricCard icon={<FaFileInvoiceDollar className="text-teal-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.assigned_by_user[selectedUser] ?? 0 : postBidSummary.assigned_total) : null} label={selectedUser ? `Post-Bid Assignments (${selectedUser}) (Active)` : "Total Post-Bid Assignments (Active)"} gradient="bg-gradient-to-br from-teal-500 to-teal-600" iconBg="bg-teal-100" loading={postBidLoading} />}
+        {!selectedAnalyser && <MetricCard icon={<FaCalendarTimes className="text-orange-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.missed_by_user?.[selectedUser] ?? 0 : postBidSummary.missed_total ?? 0) : null} label={selectedUser ? `Bids Missed (${selectedUser})` : "Bids Missed"} gradient="bg-gradient-to-br from-orange-500 to-orange-600" iconBg="bg-orange-100" loading={postBidLoading} />}
       </div>
 
       {}
