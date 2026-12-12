@@ -1190,3 +1190,11 @@ test("All in One PC (V2) is no longer received, alone or in a bunch", () => {
   assert.equal(opportunityResult("All in One PC (V2) (Q2), Entry and Mid Level Desktop Computer (Q2)", "Total Quantity 10").reject, "product");
   assert.equal(opportunityResult("All In One Personal Computers (Q2)", "Total Quantity 10").product_type, "aio");
 });
+
+test("delivery PIN 744104 (Port Blair) is blocked", () => {
+  const blocked = require("node:vm").runInNewContext(
+    fs.readFileSync(path.join(__dirname, "blocked-pins.js"), "utf8") + "\nACXXEL_BLOCKED_DELIVERY_PINS",
+  );
+  assert.equal(blocked.has("744104"), true);
+  assert.equal(blocked.has("744101"), false);
+});
