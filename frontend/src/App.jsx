@@ -11,6 +11,7 @@ import DesktopBidApproval from "./pages/Desktop/Admin/DesktopBidApproval";
 import UserNavbar from "./components/user/UserNavbar";
 import UserDashboard from "./pages/User/UserDashboard";
 import AllBidsApproval from "./pages/Admin/AllBidsApproval";
+import MissedBids from "./pages/Admin/MissedBids";
 import AdminBidSearch from "./components/Admin/AdminBidSearch";
 import CreateDesktopBid from "./pages/Desktop/User/CreateDesktopBid";
 import CreateUpsBid from "./pages/Ups/CreateUpsBid";
@@ -166,6 +167,7 @@ function App() {
           <Route path="dealer-quotes/saved" element={<SavedDealerQuotes />} />
           <Route path="component-rates/:product" element={<ComponentRates />} />
           <Route path="add-component/:product?" element={<AddComponent />} />
+          <Route path="missed-bids" element={<MissedBids />} />
           <Route
             path="add-product"
             element={
