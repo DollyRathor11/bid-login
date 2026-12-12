@@ -95,6 +95,18 @@ def user_visible_assignments(user=None):
     return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
 
 
+def missed_assignments():
+    """Assigned bids whose End Date passed without being participated
+    (or approved in any product): the bid was missed."""
+    rows = list(
+        GemBidAssignment.objects.select_related("opportunity", "assigned_to")
+        .filter(opportunity__end_date__lte=timezone.now())
+        .exclude(status__in=["participated", "skipped"])
+    )
+    approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
+    return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
+
+
 def _category(value):
     item = str(value or "").lower()
     matches = {
