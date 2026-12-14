@@ -348,10 +348,6 @@
     ["desktop", "entry and mid level desktop computer"],
     ["desktop", "high end desktop computer"],
     ["desktop", "advanced desktops"],
-<<<<<<< HEAD
-    ["aio", "all in one pc (v2)"],
-=======
->>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
     ["aio", "all in one personal computers"],
     ["workstation", "fixed computer workstation"],
     ["toner", "toner cartridges / ink cartridges"],
@@ -2116,10 +2112,6 @@
     ["desktop", /^entry\s+and\s+mid\s+level\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^high\s+end\s+deskto(?:p(?:\s+com(?:p(?:uter)?)?)?)?$/i],
     ["desktop", /^advanced\s+deskto(?:ps?)?$/i],
-<<<<<<< HEAD
-    ["aio", /^all\s+in\s+one\s+pc(?:\s*\(v2\))?$/i],
-=======
->>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
     ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
@@ -2189,10 +2181,6 @@
     ["desktop", /^entry\s+and\s+mid\s+level\s+desktop\s+computer/i],
     ["desktop", /^high\s+end\s+desktop\s+computer/i],
     ["desktop", /^advanced\s+desktops?/i],
-<<<<<<< HEAD
-    ["aio", /^all\s+in\s+one\s+pc/i],
-=======
->>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
     ["aio", /^all\s+in\s+one\s+personal\s+computers\b/i],
     ["workstation", /^fixed\s+computer\s+workstation/i],
     ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?/i],

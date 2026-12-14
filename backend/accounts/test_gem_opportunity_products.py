@@ -9,11 +9,7 @@ class GemOpportunityProductRulesTests(SimpleTestCase):
             "Entry and Mid Level Desktop Computer (Q2)": "desktop",
             "High End Desktop Computer (Q2)": "desktop",
             "Advanced Desktops (Q2)": "desktop",
-<<<<<<< HEAD
-            "All in One PC (V2) (Q2)": "aio",
-=======
             "All In One Personal Computers (Q2)": "aio",
->>>>>>> 5e8a55131953f43ef1e33a051e6b3e119623d0ed
             "Fixed Computer Workstation (Q2)": "workstation",
             "Toner Cartridges / Ink Cartridges (Q2)": "toner",
             "A4 and Legal Size Multifunction Printer (MFP) (Q2)": "printer",

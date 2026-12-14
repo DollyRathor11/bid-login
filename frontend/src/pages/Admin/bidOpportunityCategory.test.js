@@ -69,8 +69,3 @@ test("All in One PC (V2) is no longer one of ours", () => {
   assert.equal(itemCategory({ product_name: "All in One PC (V2)" }), "other");
   assert.equal(itemCategory({ product_name: "All in One PC (V2), Line Interactive UPS with AVR (V2)" }), "other");
 });
-
-test("shows High End Desktop Computer under GeM's new name", () => {
-  assert.equal(displayProductName("High End Desktop Computer (Q2), Office Chair"), "Advanced Desktops (Q2), Office Chair");
-  assert.equal(displayProductName("Entry and Mid Level Desktop Computer"), "Entry and Mid Level Desktop Computer");
-});

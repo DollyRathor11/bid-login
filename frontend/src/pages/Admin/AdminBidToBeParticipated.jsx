@@ -31,7 +31,7 @@ export default function AdminBidToBeParticipated() {
     toner: "Toner / Ink Cartridges", a3_mfp: "A3 Size Printer MFP", bunch_bid: "Bunch Bid",
     schedule_bid: "Schedule Bids", manual: "Manual Bids", boq: "BOQ", bunch: "Bunch Bid",
   };
-  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "aio", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
+  const itemOrder = ["high_end_desktop", "entry_mid_desktop", "printer", "a3_mfp", "scanner", "plotter", "aio_personal_computers", "workstation", "toner", "bunch_bid", "schedule_bid"];
   const itemTypes = [...itemOrder, "manual", "boq"];
   const categoryForRow = row => row.manual_document_type === "boq" ? "boq"
     : row.product_type === "manual" ? "bunch" : itemCategory(row);

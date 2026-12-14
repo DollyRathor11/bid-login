@@ -318,6 +318,7 @@ urlpatterns = [
     path("admin/aio-bids/stats/", product_dashboard.admin_aio_stats),
     path("admin/dashboard/<str:product>/participants/", product_dashboard.admin_dashboard_participants),
     path("admin/dashboard/post-bid-summary/", product_dashboard.admin_post_bid_summary),
+    path("admin/dashboard/missed-bids/", product_dashboard.admin_missed_bids),
     path("admin/dashboard/bid-search/", admin_bid_search),
     path("admin/dashboard/bid-search/<str:product>/<int:bid_id>/", admin_bid_search_detail),
     path("admin/dealer-quotes/", save_dealer_quote),
