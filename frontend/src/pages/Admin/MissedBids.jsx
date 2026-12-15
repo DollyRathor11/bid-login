@@ -74,8 +74,6 @@ export default function MissedBids() {
           <h2 className="text-xl font-bold text-slate-800">
             Bids Missed{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
           </h2>
-          <p className="text-sm text-slate-500">Assigned bids whose End Date passed without being participated or approved.</p>
-          <p className="text-sm font-semibold text-orange-600">Counting from 15 Dec 2026, 4:00 PM. Earlier bids are not counted.</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">

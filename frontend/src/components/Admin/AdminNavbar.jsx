@@ -149,7 +149,7 @@ const normalizeDailyData = (data = []) =>
     total:    Number(item.total    ?? 0),
   }));
 
-const MetricCard = ({ icon, num, label, gradient, iconBg, loading = false, onClick }) => (
+const MetricCard = ({ icon, num, label, note, gradient, iconBg, loading = false, onClick }) => (
   <div
     onClick={onClick}
     role={onClick ? "link" : undefined}
@@ -171,6 +171,7 @@ const MetricCard = ({ icon, num, label, gradient, iconBg, loading = false, onCli
         <p className="text-4xl font-extrabold text-white leading-none">{num ?? "—"}</p>
       )}
       <p className="text-sm font-medium mt-1 text-white opacity-90">{label}</p>
+      {note && <p className="text-xs mt-0.5 text-white opacity-80">{note}</p>}
     </div>
   </div>
 );
@@ -486,7 +487,7 @@ const AdminHome = () => {
         <MetricCard onClick={() => navigate("/admin-dashboard/add-management")} icon={<FaUserTie className="text-indigo-600" />} num={postBidSummary?.management_count} label="Total Management Registered" gradient="bg-gradient-to-br from-indigo-500 to-indigo-600" iconBg="bg-indigo-100" loading={postBidLoading} />
         {/* Active = all post-bid assignments minus the missed ones (End Date passed, never participated). */}
         {!selectedAnalyser && <MetricCard icon={<FaFileInvoiceDollar className="text-teal-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.assigned_by_user[selectedUser] ?? 0 : postBidSummary.assigned_total) : null} label={selectedUser ? `Post-Bid Assignments (${selectedUser}) (Active)` : "Total Post-Bid Assignments (Active)"} gradient="bg-gradient-to-br from-teal-500 to-teal-600" iconBg="bg-teal-100" loading={postBidLoading} />}
-        {!selectedAnalyser && <MetricCard onClick={() => navigate(`/admin-dashboard/missed-bids?${new URLSearchParams({ product: selectedProduct.key, ...(selectedUser ? { user: selectedUser } : {}) })}`)} icon={<FaCalendarTimes className="text-orange-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.missed_by_user?.[selectedUser] ?? 0 : postBidSummary.missed_total ?? 0) : null} label={selectedUser ? `Bids Missed (${selectedUser})` : "Bids Missed"} gradient="bg-gradient-to-br from-orange-500 to-orange-600" iconBg="bg-orange-100" loading={postBidLoading} />}
+        {!selectedAnalyser && <MetricCard onClick={() => navigate(`/admin-dashboard/missed-bids?${new URLSearchParams({ product: selectedProduct.key, ...(selectedUser ? { user: selectedUser } : {}) })}`)} icon={<FaCalendarTimes className="text-orange-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.missed_by_user?.[selectedUser] ?? 0 : postBidSummary.missed_total ?? 0) : null} label={selectedUser ? `Bids Missed (${selectedUser})` : "Bids Missed"} note="From 15 Dec 2026" gradient="bg-gradient-to-br from-orange-500 to-orange-600" iconBg="bg-orange-100" loading={postBidLoading} />}
         {!selectedAnalyser && <MetricCard onClick={() => navigate(`/admin-dashboard/representation-bids?${new URLSearchParams({ product: selectedProduct.key, ...(selectedUser ? { user: selectedUser } : {}) })}`)} icon={<FaGavel className="text-indigo-600" />} num={postBidSummary ? (selectedUser ? postBidSummary.representation_by_user?.[selectedUser] ?? 0 : Object.values(postBidSummary.representation_by_user || {}).reduce((sum, value) => sum + value, 0)) : null} label={selectedUser ? `Marked for Representation (${selectedUser})` : "Marked for Representation"} gradient="bg-gradient-to-br from-indigo-500 to-indigo-600" iconBg="bg-indigo-100" loading={postBidLoading} />}
       </div>
 
