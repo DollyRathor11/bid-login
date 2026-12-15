@@ -580,13 +580,13 @@ async function startRepresentationReplies(firstBid = "") {
   await setState("starting", "Finding bids waiting for a reply...");
   let tabId = null;
   try {
-    const { bid_numbers: waiting = [] } = await api("/gem/representation-results/?pending_replies=1");
+    const { bid_numbers: waiting = [] } = await api("/gem/representation-results/?reply_pending=1");
     // "Check this bid first": that bid is searched before the rest (added even
     // if it is not waiting, so an already-read reply can be read again).
     const first = /^GEM\/\d{4}\/[BR]\/\d+$/i.test(String(firstBid || "").trim()) ? String(firstBid).trim().toUpperCase() : "";
     const bidNumbers = first ? [first, ...waiting.filter((bidNo) => bidNo.toUpperCase() !== first)] : waiting;
     if (!bidNumbers.length) {
-      await setState("complete", "No bid is waiting for a reply. Run My Representation first if new representations were made.");
+      await setState("complete", "No bid is waiting for a reply: no bid marked For Representation is FILED in the representation sheet.");
       return { ok: true };
     }
     await setState("starting", `Opening GeM All Bids for ${bidNumbers.length} bids...`);
@@ -1049,7 +1049,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return startRepresentationReplies(message.firstBid);
     }
     if (message.type === "SAVE_GEM_REPRESENTATION_REPLIES") {
-      const body = JSON.stringify({ action: "replies", results: message.results || [] });
+      const body = JSON.stringify({ action: "published_replies", results: message.results || [] });
       const result = await api("/gem/representation-results/", { method: "POST", body });
       await mirrorToOtherBackends("/gem/representation-results/", body);
       return { ok: true, replies: result.replies || 0, missing: result.missing || [] };
@@ -1071,6 +1071,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         frontendVisible: result.frontend_visible === true,
         rejections: result.rejections || [],
       };
+    }
+    if (message.type === "GET_MARKED_REPRESENTATION_BIDS") {
+      const result = await api("/gem/representation-results/?marked=1");
+      return { ok: true, bidNos: result.bid_numbers || [] };
     }
     if (message.type === "GET_CORRIGENDUM_PENDING") {
       const result = await api("/gem/bid-opportunities/", {

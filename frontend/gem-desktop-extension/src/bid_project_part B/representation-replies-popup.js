@@ -16,7 +16,7 @@
     stopButton.disabled = !active;
     output.className = `sync-state ${sync?.status || ""}`;
     if (!sync) {
-      output.textContent = "Ready. Only bids still waiting for a reply are checked.";
+      output.textContent = "Ready. Only marked bids FILED in the sheet and still waiting for a reply are checked.";
       return;
     }
     const details = sync.total ? ` (${sync.checked || 0}/${sync.total} checked · ${sync.saved || 0} replies saved)` : "";

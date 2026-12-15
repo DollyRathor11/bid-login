@@ -453,8 +453,8 @@
     no_link: "no View Representation link on the bid",
     no_table: "representation popup did not load",
     no_reply: "no reply published yet",
-    no_match: "replies published, but none matched our representation text",
-    not_tracked: "reply read, but this bid is not in My Representation of the connected Acxxel (local or server); log in to the right one and refresh it",
+    no_match: "replies published, but none could be saved",
+    not_tracked: "reply read, but this bid is no longer waiting on a representation in the connected Acxxel (local or server)",
     timeout: "GeM did not answer within a minute; skipped",
   };
   // One bid never holds the scan for more than this.

@@ -1,4 +1,5 @@
 import { epbgPriceError } from "../../../utils/approvalComponentPrices";
+import RepresentationBids from "../../Admin/RepresentationBids";
 import useApprovalComponentPrices from "../../../hooks/useApprovalComponentPrices";
 import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
 import useNavigate from "../../../hooks/useBunchNavigate";
@@ -22,6 +23,8 @@ const TABS = [
   { id: "re-analyze", label: "Re-Analyze", icon: "⚠️", color: "text-rose-600", border: "border-rose-600" },
   { id: "approved", label: "Approved", icon: "✅", color: "text-emerald-600", border: "border-emerald-600" },
   { id: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", border: "border-red-800" },
+  // Bids users marked "For Representation" in this product (not approval bids).
+  { id: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", border: "border-indigo-600" },
 ];
 
 const ROWS_PER_PAGE = 10;
@@ -410,7 +413,7 @@ function SpecialDocView({ form }) {
 export default function WorkstationBidApproval() {
   const [activeTab, setActiveTab] = useState(() => {
     const status = new URLSearchParams(window.location.search).get("status");
-    return ["pending", "approved", "re-analyze", "rejected"].includes(status) ? status : "pending";
+    return ["pending", "approved", "re-analyze", "rejected", "representation"].includes(status) ? status : "pending";
   });
   const [bids, setBids] = useState([]);
   const gemBidLinks = useGemBidLinks(bids);
@@ -434,6 +437,8 @@ export default function WorkstationBidApproval() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
 
   const fetchBids = async () => {
+    // The Representation Bid tab loads its own list.
+    if (activeTab === "representation") { setBids([]); setLoading(false); return; }
     setLoading(true);
     try {
       const res = await fetchApprovalBids("workstation", activeTab);
@@ -749,7 +754,9 @@ export default function WorkstationBidApproval() {
         )}
       </div>
 
-      {loading ? (
+      {activeTab === "representation" ? (
+        <div className="p-4"><RepresentationBids product="workstation" embedded /></div>
+      ) : loading ? (
         <div className="p-20 text-center text-gray-400">Loading...</div>
       ) : bids.length === 0 ? (
         <div className="p-20 text-center text-gray-400">No records found</div>

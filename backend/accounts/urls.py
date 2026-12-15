@@ -5,6 +5,7 @@ from .views.GemProductSpecs import import_gem_product_specs, replace_from_gem_ma
 from . import views
 from .views.PendingAtAdmin import pending_at_admin
 from .views.ManualBidOpportunity import manual_bid_opportunities
+from .views.GemAssignments import admin_representation_bids
 from .views.generated_download import download_generated_pdf
 from .views.special_document import (
     desktop_special_document,
@@ -189,6 +190,7 @@ urlpatterns = [
     path("gem/counter-offers/", views.gem_counter_offers, name="gem_counter_offers"),
     path("gem/counter-offers/<int:result_id>/", views.delete_gem_counter_offer, name="delete_gem_counter_offer"),
     path("gem/representation-results/", views.gem_representation_results, name="gem_representation_results"),
+    path("gem/representation-bids/", admin_representation_bids, name="admin_representation_bids"),
     path("gem/bid-opportunities/", views.gem_bid_opportunities, name="gem_bid_opportunities"),
     path("gem/bid-opportunities/parse-pdf/", views.parse_gem_bid_pdf, name="parse_gem_bid_pdf"),
     path("gem/bid-opportunities/manual/", manual_bid_opportunities),

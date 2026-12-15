@@ -21,11 +21,11 @@
     <strong>Bid To Be Participated</strong>
     <ul class="uses">
       <li><b>Scan Bid To Be Participated</b> – reads new bids from Ongoing Bids and saves those that pass all bid rules to Bid To Be Participated.</li>
-      <li><b>My Representation</b> – needs the GeM login with User Id "Representation". Opens each bid's My Representations and saves the ones with entries to Post Bid &gt; My Representation. It only reads; nothing is submitted.</li>
+      <li><b>My Representation</b> – needs the GeM login with User Id "Representation". Searches only the bids users marked "For Representation", opens each one's My Representations and saves the entries to Post Bid &gt; My Representation. Not needed for the representation status or replies. It only reads; nothing is submitted.</li>
     </ul>
     <div class="button-row">
       <button id="sync-opportunities" type="button">Scan Bid To Be Participated</button>
-      <button id="sync-representations" type="button" title="Needs the Representation GeM login. Reads every card's My Representations on the selected categories and saves the bids that have any.">My Representation</button>
+      <button id="sync-representations" type="button" title="Needs the Representation GeM login. Reads My Representations of the bids marked For Representation.">My Representation</button>
       <button id="pause-opportunities" type="button" class="secondary" disabled>Pause Scan</button>
       <button id="copy-opportunity-status" type="button" class="secondary">Copy status</button>
       <button id="retry-opportunities" type="button" class="secondary" disabled>Retry Scan</button>
@@ -35,7 +35,7 @@
   <section class="sync-section">
     <strong>Representation Replies</strong>
     <ul class="uses">
-      <li><b>Scan Representation Replies</b> – searches GeM All Bids by bid number, only for our bids still waiting for a reply, and saves the replies to Post Bid &gt; My Representation. Log out of GeM first, or use a Chrome profile not logged in to GeM.</li>
+      <li><b>Scan Representation Replies</b> – searches GeM All Bids by bid number, only for the bids marked "For Representation" that are FILED in the representation sheet and still waiting for a reply. A bid with a reply goes back to its user's Bid To Be Participated. Log out of GeM first, or use a Chrome profile not logged in to GeM.</li>
     </ul>
     <div class="scan-options" style="grid-template-columns:1fr">
       <label>Check this bid first (optional)

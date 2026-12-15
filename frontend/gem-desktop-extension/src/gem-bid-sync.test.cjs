@@ -1173,7 +1173,7 @@ test("reads My Representations rows, keeping a spanned Bid Section and dropping 
   ]);
 });
 
-test("My Representation scan recovers at the same page and can be retried", () => {
+test("My Representation scan reads only marked bids and recovers at the same bid", () => {
   const start = source.indexOf("async function scanRepresentationPages");
   const end = source.indexOf("async function reloadAndResumeOpportunityScan", start);
   const scan = source.slice(start, end);
@@ -1181,7 +1181,10 @@ test("My Representation scan recovers at the same page and can be retried", () =
   assert.match(scan, /mode: "representation",\s+page: resumePage/);
   assert.match(scan, /opportunityRetryState = \(\) => resumeState\(\)/);
   assert.match(scan, /failedInARow >= 3[\s\S]*reloadOrFail\(page, failure, failure\)/);
-  assert.match(scan, /catch \(paginationError\)[\s\S]*reloadOrFail\(page \+ 1/);
+  assert.match(scan, /GET_MARKED_REPRESENTATION_BIDS/);
+  assert.match(scan, /findBidBySearch\(bidNo/);
+  assert.match(scan, /clearOpportunityCategory\(\)/);
+  assert.doesNotMatch(scan, /advancePageWithRecovery/);
   assert.match(source, /resume\.mode === "representation" \? scanRepresentationPages : scanOpportunityPages/);
 });
 

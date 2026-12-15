@@ -2,13 +2,15 @@ import json
 import re
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..models import GemBidResult, GemRepresentationResult
+from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
+from .GemAssignments import reply_pending_bid_nos, save_published_replies
 from .GemResults import _parse_datetime
 
 
@@ -136,6 +138,19 @@ def gem_representation_results(request):
     if request.method == "GET":
         delete_ended_representations()
         scope = GemRepresentationResult.objects.all()
+        # My Representation scan reads only the bids users marked "For
+        # Representation" that have not ended yet.
+        if request.GET.get("marked"):
+            marked = GemBidAssignment.objects.filter(
+                representation_marked_at__isnull=False,
+            ).filter(
+                Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now())
+            ).order_by("representation_marked_at")
+            return JsonResponse({"bid_numbers": list(marked.values_list("opportunity__bid_no", flat=True))})
+        # Representation Replies scan: marked bids FILED in the sheet whose
+        # reply has not come yet.
+        if request.GET.get("reply_pending"):
+            return JsonResponse({"bid_numbers": reply_pending_bid_nos()})
         if request.GET.get("pending_replies"):
             return JsonResponse({"bid_numbers": [
                 item.bid_no for item in scope if _has_pending_reply(item.representations)
@@ -169,6 +184,9 @@ def gem_representation_results(request):
         deleted_ids = list(rows.values_list("id", flat=True))
         rows.delete()
         return JsonResponse({"deleted": len(deleted_ids), "deleted_ids": deleted_ids})
+
+    if isinstance(body, dict) and body.get("action") == "published_replies":
+        return JsonResponse(save_published_replies(body.get("results", []), user))
 
     if isinstance(body, dict) and body.get("action") == "replies":
         return _save_replies(body)
