@@ -10,6 +10,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
 from ..models import GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, User
+from ..representation_sheet import sheet_rows
 from .Gem import _require_role
 from .GemOpportunityCleanup import delete_expired_bid_opportunities
 from .GemOpportunities import corrigendum_data
@@ -144,7 +145,107 @@ def _assignment_data(row):
         "status": row.status,
         "assigned_at": row.assigned_at.isoformat(),
         "updated_at": row.updated_at.isoformat(),
+        "representation_marked": row.representation_marked_at is not None,
+        "representation_marked_at": row.representation_marked_at.isoformat() if row.representation_marked_at else "",
+        # Back in Bid To Be Participated after the representation: a reply was
+        # published on GeM, or admin sent it back to the bidder.
+        "representation_returned": row.representation_returned_at is not None,
+        "representation_returned_at": row.representation_returned_at.isoformat() if row.representation_returned_at else "",
+        "representation_replies": [item for item in row.representation_replies or [] if isinstance(item, dict)],
     }
+
+
+def representation_pending(row):
+    """On the Representation page (user) and Representation Bids (admin):
+    marked, not back in Bid To Be Participated and not rejected."""
+    return (row.representation_marked_at is not None and row.representation_returned_at is None
+            and row.status != "skipped")
+
+
+def representation_pending_for_admin(data_rows):
+    """Admin sees only the marked bids still waiting: no reply published yet
+    and not sent back or cancelled. A replied bid goes to its user only."""
+    return [row for row in data_rows
+            if row.get("representation_marked") and not row.get("representation_returned") and row.get("status") != "skipped"]
+
+
+def with_representation(data_rows):
+    """Adds "representation" to marked bids: whether a representation was
+    filed (the representation Google Sheet says FILED for the bid) and how
+    many replies GeM has published."""
+    marked = [row for row in data_rows if row.get("representation_marked")]
+    if not marked:
+        return data_rows
+    sheet, sheet_ok = sheet_rows()
+    for row in marked:
+        sheet_row = sheet.get(row["bid_no"].strip().upper()) or {}
+        row["representation"] = {
+            "filed": bool(sheet_row.get("filed")),
+            "in_sheet": bool(sheet_row),
+            "sheet_status": sheet_row.get("status", ""),
+            "sheet_read": sheet_ok,
+            "replies": len(row.get("representation_replies") or []),
+        }
+    return data_rows
+
+
+def reply_pending_bid_nos():
+    """Bids the Representation Replies scan reads: marked, still waiting,
+    not ended, and FILED in the representation sheet."""
+    sheet, _ = sheet_rows()
+    rows = (
+        GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
+        .exclude(status="skipped")
+        .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gt=timezone.now()))
+        .order_by("representation_marked_at")
+    )
+    return [row.opportunity.bid_no for row in rows
+            if (sheet.get(row.opportunity.bid_no.strip().upper()) or {}).get("filed")]
+
+
+def save_published_replies(results, changed_by):
+    """Saves every query and reply GeM published on a waiting marked bid; a
+    bid with a reply goes back to its user's Bid To Be Participated."""
+    saved, bids, missing = 0, [], []
+    with transaction.atomic():
+        for item in results if isinstance(results, list) else []:
+            if not isinstance(item, dict):
+                continue
+            bid_no = str(item.get("bid_no", "")).strip()
+            published_on = str(item.get("published_on", "")).strip()
+            rows = [
+                {
+                    "section": str(row.get("section", "")).strip(),
+                    "query": str(row.get("query", "")).strip(),
+                    "reply": str(row.get("reply", "")).strip(),
+                    "published_on": published_on,
+                }
+                for row in item.get("rows") or [] if isinstance(row, dict) and str(row.get("reply", "")).strip()
+            ]
+            assignments = [
+                row for row in GemBidAssignment.objects.select_for_update().select_related("assigned_to")
+                .filter(opportunity__bid_no__iexact=bid_no)
+                if representation_pending(row)
+            ]
+            if not assignments:
+                missing.append(bid_no)
+                continue
+            if not rows:
+                continue
+            for assignment in assignments:
+                assignment.representation_replies = rows
+                assignment.representation_returned_at = timezone.now()
+                assignment.save(update_fields=["representation_replies", "representation_returned_at", "updated_at"])
+                GemBidAssignmentHistory.objects.create(
+                    assignment=assignment, action="representation_reply_received",
+                    from_user=assignment.assigned_to, to_user=assignment.assigned_to,
+                    old_status=assignment.status, new_status=assignment.status,
+                    changed_by=changed_by,
+                )
+            saved += len(rows)
+            bids.append(bid_no)
+    return {"replies": saved, "bid_numbers": bids, "missing": missing}
 
 
 @csrf_exempt
@@ -156,9 +257,15 @@ def gem_bid_assignments(request):
 
     if request.method == "GET":
         if user.role == "user" and not request.GET.get("status"):
+            # A bid the user sent "For Representation" leaves Bid To Be
+            # Participated and shows on their Representation page instead
+            # (?representation=1) until a reply comes or admin sends it back.
+            want_pending = request.GET.get("representation") == "1"
+            rows = [row for row in user_visible_assignments(user)
+                    if representation_pending(row) == want_pending]
             return JsonResponse({
                 "employees": [],
-                "results": [_assignment_data(row) for row in user_visible_assignments(user)],
+                "results": with_representation([_assignment_data(row) for row in rows]),
             })
         assignments = GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         if user.role == "user":
@@ -187,7 +294,7 @@ def gem_bid_assignments(request):
                 employee["active_count"] = employee_counts.get(employee["id"], 0)
         return JsonResponse({
             "employees": employees,
-            "results": [_assignment_data(row) for row in assignments[:5000]],
+            "results": with_representation([_assignment_data(row) for row in assignments[:5000]]),
         })
 
     try:
@@ -277,6 +384,47 @@ def gem_bid_assignments(request):
         )
         return JsonResponse({"updated": True})
 
+    if action == "representation":
+        # Only the user the bid is assigned to marks it for representation.
+        if user.role != "user":
+            return JsonResponse({"error": "Only the assigned user can mark a bid for representation."}, status=403)
+        marked = bool(body.get("marked", True))
+        if marked == (assignment.representation_marked_at is not None):
+            return JsonResponse({"updated": False, "representation_marked": marked})
+        assignment.representation_marked_at = timezone.now() if marked else None
+        assignment.save(update_fields=["representation_marked_at", "updated_at"])
+        GemBidAssignmentHistory.objects.create(
+            assignment=assignment,
+            action="marked_for_representation" if marked else "unmarked_for_representation",
+            from_user=assignment.assigned_to, to_user=assignment.assigned_to,
+            old_status=assignment.status, new_status=assignment.status, changed_by=user,
+        )
+        data = with_representation([_assignment_data(assignment)])[0]
+        return JsonResponse({"updated": True, "representation_marked": marked, "result": data})
+
+    if action in ("representation_send", "representation_reject"):
+        # Admin decides on a bid still waiting on its representation: back to
+        # the bidder's Bid To Be Participated, or rejected (closed).
+        if user.role not in ("admin", "management"):
+            return JsonResponse({"error": "Only an admin or management can do this."}, status=403)
+        if not representation_pending(assignment):
+            return JsonResponse({"error": "This bid can no longer be changed here. Refresh and try again."}, status=409)
+        old_status = assignment.status
+        if action == "representation_send":
+            assignment.representation_returned_at = timezone.now()
+            assignment.save(update_fields=["representation_returned_at", "updated_at"])
+        else:
+            assignment.status = "skipped"
+            assignment.completed_at = timezone.now()
+            assignment.save(update_fields=["status", "completed_at", "updated_at"])
+        GemBidAssignmentHistory.objects.create(
+            assignment=assignment,
+            action="representation_sent_to_bidder" if action == "representation_send" else "representation_rejected",
+            from_user=assignment.assigned_to, to_user=assignment.assigned_to,
+            old_status=old_status, new_status=assignment.status, changed_by=user,
+        )
+        return JsonResponse({"updated": True})
+
     if action == "hide":
         field = {
             "user": "hidden_for_user",
@@ -310,3 +458,43 @@ def gem_bid_assignments(request):
         return JsonResponse({"updated": True})
 
     return JsonResponse({"error": "Unsupported action."}, status=400)
+
+
+def representation_rows(queryset):
+    """Marked-for-representation assignments as data rows, each with its
+    filed status (representation sheet) and the replies GeM published."""
+    rows = list(
+        queryset.select_related("opportunity", "assigned_to", "assigned_by")
+        .filter(representation_marked_at__isnull=False)
+        .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gt=timezone.now()))
+        .order_by("-representation_marked_at")
+    )
+    data_rows = with_representation([_assignment_data(row) for row in rows])
+    for source, row in zip(rows, data_rows):
+        row["department"] = source.opportunity.department or ""
+    return data_rows
+
+
+def _representation_response(data_rows):
+    return JsonResponse({"results": data_rows})
+
+
+@require_http_methods(["GET"])
+def admin_representation_bids(request):
+    """Every bid a user marked "For Representation", for admin and
+    management, optionally for one user."""
+    user, error = _require_role(request, {"admin", "management"})
+    if error:
+        return error
+    queryset = GemBidAssignment.objects.filter(
+        **{"hidden_for_admin" if user.role == "admin" else "hidden_for_management": False}
+    )
+    username = request.GET.get("user", "").strip()
+    if username:
+        queryset = queryset.filter(assigned_to__username=username)
+    # One product, or several comma-separated (Printer: printer,a3_mfp).
+    products = ["bunch_bid" if item == "bunch" else item
+                for item in (part.strip() for part in request.GET.get("product", "all").split(",")) if item]
+    if products and "all" not in products:
+        queryset = queryset.filter(opportunity__product_type__in=products)
+    return _representation_response(representation_pending_for_admin(representation_rows(queryset)))

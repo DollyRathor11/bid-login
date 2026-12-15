@@ -11,6 +11,7 @@ import {
   FaChevronDown,
   FaUserCircle,
   FaClipboardList,
+  FaGavel,
   FaChartLine,
 } from "react-icons/fa";
 
@@ -129,6 +130,11 @@ const UserNavbar = () => {
             className={`mb-3 flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 transition-all ${isActive("/user/bid-to-be-participated") ? "bg-gray-700/50 text-white" : "text-gray-300 hover:bg-gray-700/50 hover:text-white"}`}>
             <FaClipboardList className="text-amber-400" />
             <span className="text-sm font-medium">Bid To Be Participated</span>
+          </div>
+          <div onClick={() => navigate("/user/representation")}
+            className={`mb-3 flex cursor-pointer items-center gap-3 rounded-xl px-4 py-3 transition-all ${isActive("/user/representation") ? "bg-gray-700/50 text-white" : "text-gray-300 hover:bg-gray-700/50 hover:text-white"}`}>
+            <FaGavel className="text-indigo-400" />
+            <span className="text-sm font-medium">Representation</span>
           </div>
           <button
             onClick={() => setOpen(!open)}

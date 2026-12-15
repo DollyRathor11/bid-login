@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGemBidLinks } from "../../utils/gemBidLinks";
 import { bunchAdminPath } from "../../utils/bunchNavigation";
+import RepresentationBids from "./RepresentationBids";
 
 const API = import.meta.env.VITE_API_URL;
 const PAGE_SIZE = 10;
@@ -10,6 +11,8 @@ const TABS = [
   { key: "re-analyze", label: "Re-Analyze", icon: "⚠", color: "text-rose-600", badge: "bg-rose-100 text-rose-700" },
   { key: "approved", label: "Approved", icon: "✓", color: "text-emerald-600", badge: "bg-emerald-100 text-emerald-700" },
   { key: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", badge: "bg-red-100 text-red-800" },
+  // Bids users marked "For Representation" (not approval bids); own list.
+  { key: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", badge: "bg-indigo-100 text-indigo-700" },
 ];
 const PRODUCTS = [["desktop", "Desktop"], ["aio", "AIO"], ["workstation", "Workstation"], ["printer", "Printer"], ["toner", "Toner"]];
 const PRODUCT_LABELS = { ...Object.fromEntries(PRODUCTS), ups: "UPS", multifunction_printer: "Multifunction Printer" };
@@ -66,6 +69,7 @@ export default function AllBidsApproval() {
   }, [navigate]);
 
   useEffect(() => {
+    if (activeTab.key === "representation") { setBids([]); setLoading(false); setError(""); return undefined; }
     const controller = new AbortController();
     const load = async () => {
       setLoading(true);
@@ -157,6 +161,7 @@ export default function AllBidsApproval() {
     <div role="tablist" aria-label="Bid approval status" className="flex gap-2 overflow-x-auto bg-slate-50 px-5 pt-3">
       {TABS.map(tab => <button type="button" role="tab" aria-selected={activeTab.key === tab.key} key={tab.key} onClick={() => { const next = new URLSearchParams(params); next.set("status", tab.key); setParams(next); setPage(1); }} className={`whitespace-nowrap border-b-2 px-5 py-4 text-sm font-semibold ${activeTab.key === tab.key ? `rounded-t-xl border-current bg-white shadow-sm ${tab.color}` : "border-transparent text-slate-500 hover:bg-white"}`}><span aria-hidden="true" className="mr-2">{tab.icon}</span>{tab.label}</button>)}
     </div>
+    {activeTab.key === "representation" ? <div className="p-5"><RepresentationBids embedded product={productFilter === "printer" ? "printer,a3_mfp" : productFilter} /></div> : <>
     {error && <div role="alert" className="m-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
     {documentError && <div role="alert" className="m-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{documentError}</div>}
     <div className="overflow-x-auto">
@@ -186,6 +191,7 @@ export default function AllBidsApproval() {
         <button type="button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)} className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">Next</button>
       </nav>
     </div>}
+    </>}
   </section>
   </main>;
 }

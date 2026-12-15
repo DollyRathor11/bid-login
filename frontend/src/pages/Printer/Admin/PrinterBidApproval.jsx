@@ -1,4 +1,5 @@
 import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
+import RepresentationBids from "../../Admin/RepresentationBids";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { priceInputValue } from "../../../utils/price";
@@ -12,6 +13,8 @@ const TABS = [
   { id: "re-analyze", label: "Re-Analyze", icon: "⚠️", color: "text-rose-600", border: "border-rose-600" },
   { id: "approved", label: "Approved", icon: "✅", color: "text-emerald-600", border: "border-emerald-600" },
   { id: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", border: "border-red-800" },
+  // Bids users marked "For Representation" in this product (not approval bids).
+  { id: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", border: "border-indigo-600" },
 ];
 
 const GENERAL_DOCS = [
@@ -231,7 +234,7 @@ const PrinterDocumentsView = ({ form, documentUrl }) => {
 export default function PrinterBidApproval() {
   const [activeTab, setActiveTab] = useState(() => {
     const status = new URLSearchParams(window.location.search).get("status");
-    return ["pending", "approved", "re-analyze", "rejected"].includes(status) ? status : "pending";
+    return ["pending", "approved", "re-analyze", "rejected", "representation"].includes(status) ? status : "pending";
   });
   const [bids, setBids] = useState([]);
   const gemBidLinks = useGemBidLinks(bids);
@@ -255,6 +258,8 @@ export default function PrinterBidApproval() {
   const MAX_PAGE_BTNS = 5;
 
   const fetchBids = async () => {
+    // The Representation Bid tab loads its own list.
+    if (activeTab === "representation") { setBids([]); setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
@@ -413,6 +418,7 @@ export default function PrinterBidApproval() {
         ))}
       </div>
 
+      {activeTab === "representation" ? <div className="p-4"><RepresentationBids product="printer,a3_mfp" embedded /></div> : <>
       {error && <div className="m-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       <div className="overflow-x-auto">
         <table className="w-full table-fixed">
@@ -468,6 +474,7 @@ export default function PrinterBidApproval() {
           <button type="button" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => page + 1)} className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition-all hover:border-slate-800 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Next</button>
         </div>
       </div>}
+      </>}
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-4">

@@ -1,0 +1,160 @@
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { displayProductName } from "./bidOpportunityCategory";
+import { DateCell } from "./BidTableCells";
+import PostBidPagination from "../../components/Management/PostBidPagination";
+import { paginate } from "../../components/Management/paginateRows";
+
+const API_BASE = import.meta.env.VITE_API_URL;
+const chip = "inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-tight ring-1 ring-inset";
+const FILTERS = [
+  ["all", "All"],
+  ["filed", "Filed, waiting for reply"],
+  ["not_filed", "Not filed yet"],
+];
+const matches = (row, filter) => filter === "all" || Boolean(row.representation?.filed) === (filter === "filed");
+
+// Bids users marked "For Representation" that have no reply yet (a replied
+// bid goes back to its bidder only), opened from
+// the admin dashboard's card with the dashboard's product and user filters.
+// Admin sends a bid back to the bidder's Bid To Be Participated or rejects it.
+// Also the "Representation Bid" tab of each product's approval page
+// (product given, embedded: no card frame).
+export default function RepresentationBids({ product: productProp = "", embedded = false }) {
+  const [searchParams] = useSearchParams();
+  const product = productProp || searchParams.get("product") || "all";
+  const user = searchParams.get("user") || "";
+  const [rows, setRows] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [page, setPage] = useState(1);
+  const [acting, setActing] = useState(null);
+
+  const decide = async (row, action) => {
+    if (acting) return;
+    if (action === "representation_reject"
+      && !window.confirm(`Cancel bid ${row.bid_no}? It will be closed and removed from ${row.assigned_to?.username}'s bids.`)) return;
+    setActing(row.id);
+    try {
+      const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}`,
+        },
+        body: JSON.stringify({ action, assignment_id: row.id }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The bid could not be updated.");
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      setError("");
+    } catch (err) { setError(err.message); }
+    finally { setActing(null); }
+  };
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ product });
+    if (user) params.set("user", user);
+    fetch(`${API_BASE}/gem/representation-bids/?${params}`, {
+      headers: { Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` },
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || "Representation bids could not be loaded.");
+        setRows(data.results || []);
+        setError("");
+      })
+      .catch((err) => { if (err.name !== "AbortError") setError(err.message); })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [product, user]);
+
+  const filteredRows = rows.filter((row) => matches(row, filter));
+  const { pageRows, pageCount, currentPage, offset } = paginate(filteredRows, page);
+
+  return (
+    <div className={embedded ? "bg-white" : "rounded-2xl bg-white p-6 shadow-sm"}>
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-bold text-slate-800">
+            {embedded ? "Representation Bid" : "Marked for Representation"}{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
+          </h2>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+            Status:
+            <select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}
+              className="rounded-lg border border-blue-500 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-200">
+              {FILTERS.map(([key, label]) => (
+                <option key={key} value={key}>{label} ({rows.filter((row) => matches(row, key)).length})</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+      {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
+      <div className="rounded-xl border border-slate-200">
+        <table className="w-full table-fixed divide-y divide-slate-200">
+          <colgroup>
+            <col className="w-[4%]" /><col className="w-[14%]" /><col className="w-[9%]" /><col className="w-[9%]" />
+            <col className="w-[17%]" /><col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[14%]" /><col className="w-[16%]" />
+          </colgroup>
+          <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
+            <tr>
+              <th className="px-2 py-3">S.No.</th>
+              <th className="px-2 py-3">Bid No.</th>
+              <th className="px-2 py-3">Start Date</th>
+              <th className="px-2 py-3">End Date</th>
+              <th className="px-2 py-3">Item</th>
+              <th className="px-2 py-3">Assigned To</th>
+              <th className="px-2 py-3">Marked On</th>
+              <th className="px-2 py-3">Status</th>
+              <th className="px-2 py-3">Action</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {loading && <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
+            {!loading && !filteredRows.length && !error && (
+              <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">No bids marked for representation.</td></tr>
+            )}
+            {!loading && pageRows.map((row, index) => (
+              <tr key={row.id} className="hover:bg-slate-50">
+                <td className="px-2 py-3 text-sm text-slate-600">{offset + index + 1}</td>
+                <td className="px-2 py-3 text-sm">
+                  {row.pdf_url
+                    ? <a href={row.pdf_url} target="_blank" rel="noreferrer" title="Open/download GeM bid PDF"
+                      className="break-all font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">{row.bid_no}</a>
+                    : <span className="break-all font-semibold text-slate-800">{row.bid_no}</span>}
+                </td>
+                <DateCell value={row.bid_date} className="px-2 py-3" />
+                <DateCell value={row.end_date} className="px-2 py-3" />
+                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
+                <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to?.username}</td>
+                <DateCell value={row.representation_marked_at} className="px-2 py-3" />
+                <td className="px-2 py-3">
+                  {row.representation?.filed
+                    ? <span className={`${chip} bg-sky-50 text-sky-700 ring-sky-200`} title={row.representation.sheet_status}>Filed, waiting for reply</span>
+                    : <span className={`${chip} bg-amber-50 text-amber-700 ring-amber-200`} title={row.representation?.sheet_status || "Not in the representation sheet yet"}>Not filed yet</span>}
+                </td>
+                <td className="px-2 py-3">
+                  {/* One row: Send to Bidder, Cancel Bid. */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button type="button" disabled={acting === row.id} onClick={() => decide(row, "representation_send")}
+                      title="Send back to the bidder's Bid To Be Participated"
+                      className="whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">Send to Bidder</button>
+                    <button type="button" disabled={acting === row.id} onClick={() => decide(row, "representation_reject")}
+                      className="whitespace-nowrap rounded-lg border border-red-300 bg-white px-2 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Cancel Bid</button>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
+    </div>
+  );
+}

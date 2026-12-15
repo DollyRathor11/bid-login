@@ -1,20 +1,27 @@
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
-export default function UserAssignedBids() {
+// mode "representation": the user's Representation page, the bids they sent
+// "For Representation" from Bid To Be Participated (same table, no button).
+// A bid comes back to Bid To Be Participated, marked, once GeM publishes a
+// reply on it or admin sends it back.
+export default function UserAssignedBids({ mode = "participate" }) {
+  const representationPage = mode === "representation";
   const [rows, setRows] = useState([]);
   const [params] = useSearchParams();
   const bunchOnly = params.get("product") === "bunch";
   const visibleRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [sending, setSending] = useState(null);
   const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
   const load = async () => {
     try {
-      const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
+      const response = await fetch(`${API_BASE}/gem/bid-assignments/${representationPage ? "?representation=1" : ""}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await response.json().catch(() => ({}));
@@ -22,16 +29,40 @@ export default function UserAssignedBids() {
       setRows(data.results || []); setError("");
     } catch (err) { setError(err.message); }
   };
+  // "For Representation": the bid moves from here to the Representation page.
+  const sendForRepresentation = async (row) => {
+    if (sending) return;
+    setSending(row.id);
+    try {
+      const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ action: "representation", assignment_id: row.id, marked: true }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The bid could not be sent for representation.");
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      setNotice(`Bid ${row.bid_no} moved to Representation.`);
+      setError("");
+    } catch (err) { setError(err.message); }
+    finally { setSending(null); }
+  };
   useEffect(() => { load(); const timer = setInterval(() => document.visibilityState === "visible" && load(), 30000); return () => clearInterval(timer); }, []);
+  const columns = 7;
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
-      <h2 className="text-lg font-bold text-slate-900">Bid To Be Participated</h2>
-      <p className="mt-1 text-xs text-slate-500">Bids assigned to you by the analyser.</p>
+      <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
+      <p className="mt-1 text-xs text-slate-500">{representationPage ? "Bids you sent for representation from Bid To Be Participated." : "Bids assigned to you by the analyser."}</p>
     </div>
     {error && <div className="m-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+    {notice && <div className="m-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
+      <span>{notice} <Link to="/user/representation" className="font-bold underline">Open Representation</Link></span>
+      <button type="button" onClick={() => setNotice("")} className="font-bold opacity-60 hover:opacity-100" aria-label="Close">✕</button>
+    </div>}
     <div className="overflow-x-auto"><table className="min-w-[800px] w-full text-left text-sm">
       <thead className="bg-slate-800 text-xs uppercase text-white"><tr>
         <th className="px-4 py-4">S.No.</th><th className="px-4 py-4">Bid No.</th><th className="px-4 py-4">Start Date</th><th className="px-4 py-4">End Date</th><th className="px-4 py-4">Item</th><th className="px-4 py-4">Corrigendum</th>
+        <th className="px-4 py-4">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
         {visibleRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
           <td className="px-4 py-4 font-bold">{index + 1}</td>
@@ -39,8 +70,31 @@ export default function UserAssignedBids() {
           <DateCell value={row.bid_date} className="px-4 py-4" /><DateCell value={row.end_date} className="px-4 py-4" />
           <td className="max-w-md px-4 py-4 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
           <CorrigendumCell row={row} className="px-4 py-4" />
+          {representationPage && <td className="px-4 py-4">
+            {/* Checked against the representation Google Sheet. */}
+            {row.representation?.filed
+              ? <span className="inline-flex whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200"
+                title={row.representation.sheet_status}>Filed, Waiting for Reply</span>
+              : <span className="inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
+                title={row.representation?.sheet_read === false ? "The representation sheet could not be read just now" : row.representation?.sheet_status || "Not in the representation sheet"}>Representation Not Filed</span>}
+          </td>}
+          {!representationPage && row.representation_returned && <td className="px-4 py-4">
+            <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              {row.representation_replies?.length ? "Representation Reply Received" : "Sent back by Admin"}
+            </span>
+          </td>}
+          {!representationPage && !row.representation_returned && <td className="px-4 py-4">
+            <button type="button" onClick={() => sendForRepresentation(row)} disabled={sending === row.id}
+              className="whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {sending === row.id ? "Sending..." : "For Representation"}
+            </button>
+          </td>}
         </tr>)}
-        {!visibleRows.length && <tr><td colSpan="6" className="py-16 text-center text-gray-500">{bunchOnly ? "No bunch bids have been assigned to you." : "No bids have been assigned to you yet."}</td></tr>}
+        {!visibleRows.length && <tr><td colSpan={columns} className="py-16 text-center text-gray-500">
+          {representationPage
+            ? "No bids sent for representation yet."
+            : bunchOnly ? "No bunch bids have been assigned to you." : "No bids have been assigned to you yet."}
+        </td></tr>}
       </tbody>
     </table></div>
   </div>;

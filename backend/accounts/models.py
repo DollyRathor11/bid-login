@@ -505,6 +505,15 @@ class GemBidAssignment(models.Model):
     hidden_for_analyser = models.BooleanField(default=False)
     hidden_for_admin = models.BooleanField(default=False)
     hidden_for_management = models.BooleanField(default=False)
+    # Set when the assigned user marks the bid "For Representation"; the
+    # representation itself is tracked in the Google Sheet and on GeM.
+    representation_marked_at = models.DateTimeField(blank=True, null=True)
+    # Every query and reply GeM published on the bid (All Bids > View
+    # Representation), read by the extension's Representation Replies scan.
+    representation_replies = models.JSONField(default=list, blank=True)
+    # When the bid went back to the user's Bid To Be Participated: a reply was
+    # published, or admin sent it back to the bidder.
+    representation_returned_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         db_table = "gem_bid_user_assignments"
