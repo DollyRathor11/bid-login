@@ -1,6 +1,7 @@
 import json
 import re
 from collections import Counter
+from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
@@ -96,12 +97,17 @@ def user_visible_assignments(user=None):
     return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
 
 
+# Bids Missed counts only bids whose End Date falls on or after this
+# moment (15 Dec 2026, 4:00 PM IST); older ones are not counted.
+MISSED_FROM = datetime(2026, 12, 15, 16, 0, tzinfo=dt_timezone(timedelta(hours=5, minutes=30)))
+
+
 def missed_assignments():
     """Assigned bids whose End Date passed without being participated
     (or approved in any product): the bid was missed."""
     rows = list(
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
-        .filter(opportunity__end_date__lte=timezone.now())
+        .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
         .exclude(status__in=["participated", "skipped"])
     )
     approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
