@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { FaEye } from "react-icons/fa";
 import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 
@@ -21,6 +22,8 @@ export default function UserAssignedBids({ mode = "participate" }) {
   // The bid whose "For Representation" box is open, and the reason typed in it.
   const [reasonRow, setReasonRow] = useState(null);
   const [reason, setReason] = useState("");
+  // Representation page: the bid whose reason is open in the popup.
+  const [viewReasonRow, setViewReasonRow] = useState(null);
   const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
   const load = async () => {
     try {
@@ -52,7 +55,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
     finally { setSending(null); }
   };
   useEffect(() => { load(); const timer = setInterval(() => document.visibilityState === "visible" && load(), 30000); return () => clearInterval(timer); }, []);
-  const columns = 7;
+  const columns = representationPage ? 8 : 7;
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
@@ -66,6 +69,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
     <div className="overflow-x-auto"><table className="min-w-[800px] w-full text-left text-sm">
       <thead className="bg-slate-800 text-xs uppercase text-white"><tr>
         <th className="px-4 py-4">S.No.</th><th className="px-4 py-4">Bid No.</th><th className="px-4 py-4">Start Date</th><th className="px-4 py-4">End Date</th><th className="px-4 py-4">Item</th><th className="px-4 py-4">Corrigendum</th>
+        {representationPage && <th className="px-4 py-4 text-center">Reason</th>}
         <th className="px-4 py-4">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
         {visibleRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
@@ -74,6 +78,10 @@ export default function UserAssignedBids({ mode = "participate" }) {
           <DateCell value={row.bid_date} className="px-4 py-4" /><DateCell value={row.end_date} className="px-4 py-4" />
           <td className="max-w-md px-4 py-4 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
           <CorrigendumCell row={row} className="px-4 py-4" />
+          {representationPage && <td className="px-4 py-4 text-center">
+            <button type="button" onClick={() => setViewReasonRow(row)} title="View reason" aria-label={`View reason for ${row.bid_no}`}
+              className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
+          </td>}
           {representationPage && <td className="px-4 py-4">
             {/* Checked against the representation Google Sheet. */}
             {row.representation?.filed
@@ -81,7 +89,6 @@ export default function UserAssignedBids({ mode = "participate" }) {
                 title={row.representation.sheet_status}>Filed, Waiting for Reply</span>
               : <span className="inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
                 title={row.representation?.sheet_read === false ? "The representation sheet could not be read just now" : row.representation?.sheet_status || "Not in the representation sheet"}>Representation Not Filed</span>}
-            {row.representation_reason && <p className="mt-1.5 max-w-xs whitespace-pre-wrap break-words text-xs text-slate-600"><span className="font-semibold">Reason:</span> {row.representation_reason}</p>}
           </td>}
           {!representationPage && row.representation_returned && <td className="px-4 py-4">
             <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
@@ -102,6 +109,20 @@ export default function UserAssignedBids({ mode = "participate" }) {
         </td></tr>}
       </tbody>
     </table></div>
+    {viewReasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setViewReasonRow(null)}>
+      <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Representation Reason</h3>
+            <p className="mt-1 break-all text-xs text-slate-500">Bid {viewReasonRow.bid_no}</p>
+          </div>
+          <button type="button" onClick={() => setViewReasonRow(null)} className="font-bold text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
+        </div>
+        <p className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
+          {viewReasonRow.representation_reason || "No reason was given for this bid."}
+        </p>
+      </div>
+    </div>}
     {reasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !sending && setReasonRow(null)}>
       <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <h3 className="text-base font-bold text-slate-900">For Representation</h3>
