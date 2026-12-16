@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..models import GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, User
+from ..models import GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, GemRepresentationResult, User
 from ..representation_sheet import sheet_rows
 from .Gem import _require_role
 from .GemOpportunityCleanup import delete_expired_bid_opportunities
@@ -109,8 +109,6 @@ def missed_assignments():
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
         .exclude(status__in=["participated", "skipped"])
-        # Still with admin for representation (not sent back yet): not missed.
-        .exclude(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
     )
     approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
     return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
@@ -417,17 +415,21 @@ def gem_bid_assignments(request):
             return JsonResponse({"error": "Only an admin or management can do this."}, status=403)
         if not representation_pending(assignment):
             return JsonResponse({"error": "This bid can no longer be changed here. Refresh and try again."}, status=409)
+        if action == "representation_reject":
+            # Cancel Bid deletes the bid: its assignment, history and saved
+            # representation data. The opportunity row stays only as a
+            # deleted marker, so a later GeM scan does not bring it back.
+            opportunity = assignment.opportunity
+            with transaction.atomic():
+                GemRepresentationResult.objects.filter(bid_no__iexact=opportunity.bid_no.strip()).delete()
+                assignment.delete()
+                GemBidOpportunity.objects.filter(id=opportunity.id).update(is_deleted=True)
+            return JsonResponse({"updated": True, "deleted": True})
         old_status = assignment.status
-        if action == "representation_send":
-            assignment.representation_returned_at = timezone.now()
-            assignment.save(update_fields=["representation_returned_at", "updated_at"])
-        else:
-            assignment.status = "skipped"
-            assignment.completed_at = timezone.now()
-            assignment.save(update_fields=["status", "completed_at", "updated_at"])
+        assignment.representation_returned_at = timezone.now()
+        assignment.save(update_fields=["representation_returned_at", "updated_at"])
         GemBidAssignmentHistory.objects.create(
-            assignment=assignment,
-            action="representation_sent_to_bidder" if action == "representation_send" else "representation_rejected",
+            assignment=assignment, action="representation_sent_to_bidder",
             from_user=assignment.assigned_to, to_user=assignment.assigned_to,
             old_status=old_status, new_status=assignment.status, changed_by=user,
         )

@@ -34,7 +34,7 @@ export default function RepresentationBids({ product: productProp = "", embedded
   const decide = async (row, action) => {
     if (acting) return;
     if (action === "representation_reject"
-      && !window.confirm(`Cancel bid ${row.bid_no}? It will be closed and removed from ${row.assigned_to?.username}'s bids.`)) return;
+      && !window.confirm(`Cancel bid ${row.bid_no}? It will be deleted permanently with all its data.`)) return;
     setActing(row.id);
     try {
       const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
