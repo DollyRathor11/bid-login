@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { FaEye } from "react-icons/fa";
 import { displayProductName } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
@@ -30,6 +31,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
   const [acting, setActing] = useState(null);
+  // The bid whose reason is open in the popup.
+  const [reasonRow, setReasonRow] = useState(null);
 
   const decide = async (row, action) => {
     if (acting) return;
@@ -99,8 +102,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
       <div className="rounded-xl border border-slate-200">
         <table className="w-full table-fixed divide-y divide-slate-200">
           <colgroup>
-            <col className="w-[4%]" /><col className="w-[14%]" /><col className="w-[9%]" /><col className="w-[9%]" />
-            <col className="w-[17%]" /><col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[14%]" /><col className="w-[16%]" />
+            <col className="w-[4%]" /><col className="w-[13%]" /><col className="w-[9%]" /><col className="w-[9%]" />
+            <col className="w-[16%]" /><col className="w-[8%]" /><col className="w-[9%]" /><col className="w-[12%]" /><col className="w-[6%]" /><col className="w-[14%]" />
           </colgroup>
           <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
             <tr>
@@ -112,13 +115,14 @@ export default function RepresentationBids({ product: productProp = "", embedded
               <th className="px-2 py-3">Assigned To</th>
               <th className="px-2 py-3">Marked On</th>
               <th className="px-2 py-3">Status</th>
+              <th className="px-2 py-3 text-center">Reason</th>
               <th className="px-2 py-3">Action</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
+            {loading && <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
             {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={9} className="px-4 py-10 text-center text-slate-500">No bids marked for representation.</td></tr>
+              <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">No bids marked for representation.</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
               <tr key={row.id} className="hover:bg-slate-50">
@@ -131,16 +135,17 @@ export default function RepresentationBids({ product: productProp = "", embedded
                 </td>
                 <DateCell value={row.bid_date} className="px-2 py-3" />
                 <DateCell value={row.end_date} className="px-2 py-3" />
-                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">
-                  {displayProductName(row.item)}
-                  {row.representation_reason && <p className="mt-1.5 whitespace-pre-wrap text-xs font-normal text-slate-600"><span className="font-semibold">Reason:</span> {row.representation_reason}</p>}
-                </td>
+                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
                 <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to?.username}</td>
                 <DateCell value={row.representation_marked_at} className="px-2 py-3" />
                 <td className="px-2 py-3">
                   {row.representation?.filed
                     ? <span className={`${chip} bg-sky-50 text-sky-700 ring-sky-200`} title={row.representation.sheet_status}>Filed, waiting for reply</span>
                     : <span className={`${chip} bg-amber-50 text-amber-700 ring-amber-200`} title={row.representation?.sheet_status || "Not in the representation sheet yet"}>Not filed yet</span>}
+                </td>
+                <td className="px-2 py-3 text-center">
+                  <button type="button" onClick={() => setReasonRow(row)} title="View reason" aria-label={`View reason for ${row.bid_no}`}
+                    className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
                 </td>
                 <td className="px-2 py-3">
                   {/* One row: Send to Bidder, Cancel Bid. */}
@@ -158,6 +163,20 @@ export default function RepresentationBids({ product: productProp = "", embedded
         </table>
       </div>
       <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
+      {reasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReasonRow(null)}>
+        <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-slate-900">Representation Reason</h3>
+              <p className="mt-1 break-all text-xs text-slate-500">Bid {reasonRow.bid_no} · {reasonRow.assigned_to?.username}</p>
+            </div>
+            <button type="button" onClick={() => setReasonRow(null)} className="font-bold text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
+          </div>
+          <p className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
+            {reasonRow.representation_reason || "No reason was given for this bid."}
+          </p>
+        </div>
+      </div>}
     </div>
   );
 }
