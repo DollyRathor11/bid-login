@@ -131,7 +131,10 @@ export default function RepresentationBids({ product: productProp = "", embedded
                 </td>
                 <DateCell value={row.bid_date} className="px-2 py-3" />
                 <DateCell value={row.end_date} className="px-2 py-3" />
-                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
+                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">
+                  {displayProductName(row.item)}
+                  {row.representation_reason && <p className="mt-1.5 whitespace-pre-wrap text-xs font-normal text-slate-600"><span className="font-semibold">Reason:</span> {row.representation_reason}</p>}
+                </td>
                 <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to?.username}</td>
                 <DateCell value={row.representation_marked_at} className="px-2 py-3" />
                 <td className="px-2 py-3">

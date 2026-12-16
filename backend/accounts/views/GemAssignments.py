@@ -153,6 +153,7 @@ def _assignment_data(row):
         "updated_at": row.updated_at.isoformat(),
         "representation_marked": row.representation_marked_at is not None,
         "representation_marked_at": row.representation_marked_at.isoformat() if row.representation_marked_at else "",
+        "representation_reason": row.representation_reason,
         # Back in Bid To Be Participated after the representation: a reply was
         # published on GeM, or admin sent it back to the bidder.
         "representation_returned": row.representation_returned_at is not None,
@@ -397,8 +398,14 @@ def gem_bid_assignments(request):
         marked = bool(body.get("marked", True))
         if marked == (assignment.representation_marked_at is not None):
             return JsonResponse({"updated": False, "representation_marked": marked})
+        reason = str(body.get("reason") or "").strip()
+        if marked and not reason:
+            return JsonResponse({"error": "Write why this bid needs a representation."}, status=400)
+        if len(reason) > 2000:
+            return JsonResponse({"error": "Keep the reason under 2000 characters."}, status=400)
         assignment.representation_marked_at = timezone.now() if marked else None
-        assignment.save(update_fields=["representation_marked_at", "updated_at"])
+        assignment.representation_reason = reason if marked else ""
+        assignment.save(update_fields=["representation_marked_at", "representation_reason", "updated_at"])
         GemBidAssignmentHistory.objects.create(
             assignment=assignment,
             action="marked_for_representation" if marked else "unmarked_for_representation",

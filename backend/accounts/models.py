@@ -508,6 +508,8 @@ class GemBidAssignment(models.Model):
     # Set when the assigned user marks the bid "For Representation"; the
     # representation itself is tracked in the Google Sheet and on GeM.
     representation_marked_at = models.DateTimeField(blank=True, null=True)
+    # Why the user wants a representation, typed when marking the bid.
+    representation_reason = models.TextField(blank=True, default="")
     # Every query and reply GeM published on the bid (All Bids > View
     # Representation), read by the extension's Representation Replies scan.
     representation_replies = models.JSONField(default=list, blank=True)
