@@ -109,6 +109,8 @@ def missed_assignments():
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
         .exclude(status__in=["participated", "skipped"])
+        # Still with admin for representation (not sent back yet): not missed.
+        .exclude(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
     )
     approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
     return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
