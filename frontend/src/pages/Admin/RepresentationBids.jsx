@@ -144,8 +144,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
                     : <span className={`${chip} bg-amber-50 text-amber-700 ring-amber-200`} title={row.representation?.sheet_status || "Not in the representation sheet yet"}>Not filed yet</span>}
                 </td>
                 <td className="px-2 py-3 text-center">
-                  <button type="button" onClick={() => setReasonRow(row)} title="View reason" aria-label={`View reason for ${row.bid_no}`}
-                    className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
+                  <button type="button" onClick={() => setReasonRow(row)} title={row.representation_reason ? "View reason" : "No reason given"} aria-label={`View reason for ${row.bid_no}`}
+                    className={`inline-flex rounded-lg p-2 ${row.representation_reason ? "text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800" : "text-red-600 hover:bg-red-50 hover:text-red-800"}`}><FaEye /></button>
                 </td>
                 <td className="px-2 py-3">
                   {/* One row: Send to Bidder, Cancel Bid. */}
