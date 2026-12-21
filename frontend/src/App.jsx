@@ -74,6 +74,7 @@ import ComponentRates from "./pages/Admin/ComponentRates.jsx";
 import AddComponent from "./pages/Admin/AddComponent.jsx";
 import UserAssignedBids from "./pages/User/UserAssignedBids.jsx";
 import RepresentationBids from "./pages/Admin/RepresentationBids";
+import RepresentationCancelledBids from "./pages/Admin/RepresentationCancelledBids";
 
 const AdminWelcome = () => (
   <div className="flex flex-col items-center justify-center h-[60vh] gap-4">
@@ -171,6 +172,7 @@ function App() {
           <Route path="add-component/:product?" element={<AddComponent />} />
           <Route path="missed-bids" element={<MissedBids />} />
           <Route path="representation-bids" element={<RepresentationBids />} />
+          <Route path="representation-cancelled-bids" element={<RepresentationCancelledBids />} />
           <Route
             path="add-product"
             element={

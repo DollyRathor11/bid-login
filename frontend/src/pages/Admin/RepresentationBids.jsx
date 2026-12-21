@@ -34,11 +34,13 @@ export default function RepresentationBids({ product: productProp = "", embedded
   const [acting, setActing] = useState(null);
   // The bid whose reason is open in the popup.
   const [reasonRow, setReasonRow] = useState(null);
+  // Cancel Bid: the bid whose cancel box is open, and why it is cancelled.
+  const [cancelRow, setCancelRow] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelError, setCancelError] = useState("");
 
-  const decide = async (row, action) => {
+  const decide = async (row, action, reason = "") => {
     if (acting) return;
-    if (action === "representation_reject"
-      && !window.confirm(`Cancel bid ${row.bid_no}? It will be deleted permanently with all its data.`)) return;
     setActing(row.id);
     try {
       const response = await fetch(`${API_BASE}/gem/bid-assignments/`, {
@@ -47,13 +49,17 @@ export default function RepresentationBids({ product: productProp = "", embedded
           "Content-Type": "application/json",
           Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}`,
         },
-        body: JSON.stringify({ action, assignment_id: row.id }),
+        body: JSON.stringify({ action, assignment_id: row.id, ...(reason ? { reason } : {}) }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "The bid could not be updated.");
       setRows((current) => current.filter((item) => item.id !== row.id));
       setError("");
-    } catch (err) { setError(err.message); }
+      setCancelRow(null);
+    } catch (err) {
+      if (action === "representation_reject") setCancelError(err.message);
+      else setError(err.message);
+    }
     finally { setActing(null); }
   };
 
@@ -154,7 +160,7 @@ export default function RepresentationBids({ product: productProp = "", embedded
                     <button type="button" disabled={acting === row.id} onClick={() => decide(row, "representation_send")}
                       title="Send back to the bidder's Bid To Be Participated"
                       className="whitespace-nowrap rounded-lg bg-emerald-600 px-2 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40">Send to Bidder</button>
-                    <button type="button" disabled={acting === row.id} onClick={() => decide(row, "representation_reject")}
+                    <button type="button" disabled={acting === row.id} onClick={() => { setCancelRow(row); setCancelReason(""); setCancelError(""); }}
                       className="whitespace-nowrap rounded-lg border border-red-300 bg-white px-2 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50">Cancel Bid</button>
                   </div>
                 </td>
@@ -164,6 +170,28 @@ export default function RepresentationBids({ product: productProp = "", embedded
         </table>
       </div>
       <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
+      {cancelRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => acting !== cancelRow.id && setCancelRow(null)}>
+        <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+          <h3 className="text-base font-bold text-slate-900">Cancel Bid</h3>
+          <p className="mt-1 break-all text-xs text-slate-500">Bid {cancelRow.bid_no} · {cancelRow.assigned_to?.username}</p>
+          <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">The bid is removed from the user and saved with this reason in Representation Cancel Bid.</p>
+          <label className="mt-4 block text-sm font-semibold text-slate-700" htmlFor="cancel-reason">Why is this bid being cancelled?</label>
+          <textarea id="cancel-reason" autoFocus rows={5} maxLength={2000} value={cancelReason}
+            onChange={(event) => { setCancelReason(event.target.value); setCancelError(""); }}
+            placeholder="Write the reason..."
+            className="mt-2 w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-800 focus:border-red-500 focus:outline-none focus:ring-2 focus:ring-red-100" />
+          {cancelError && <p className="mt-2 text-sm text-red-700">{cancelError}</p>}
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" onClick={() => setCancelRow(null)} disabled={acting === cancelRow.id}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 disabled:opacity-50">Back</button>
+            <button type="button" onClick={() => decide(cancelRow, "representation_reject", cancelReason.trim())}
+              disabled={acting === cancelRow.id || !cancelReason.trim()}
+              className="rounded-lg bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+              {acting === cancelRow.id ? "Cancelling..." : "Cancel Bid"}
+            </button>
+          </div>
+        </div>
+      </div>}
       {reasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setReasonRow(null)}>
         <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
           <div className="flex items-start justify-between gap-3">
