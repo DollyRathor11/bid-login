@@ -1,5 +1,8 @@
 import json
+import os
 import re
+import tempfile
+import time
 
 from django.db import transaction
 from django.db.models import Q
@@ -12,6 +15,59 @@ from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
 from .GemAssignments import reply_pending_bid_nos, save_published_replies
 from .GemResults import _parse_datetime
+
+
+# The hourly reply scan runs in the extension of every Chrome where Acxxel is
+# logged in. The bids go to one computer an hour (the first to ask); a
+# computer that cannot open GeM All Bids gives them back. Kept in a file so
+# every server worker sees it.
+REPLY_SCAN_LEASE_SECONDS = 55 * 60
+REPLY_SCAN_LEASE_FILE = os.path.join(tempfile.gettempdir(), "representation_reply_scan_lease.json")
+
+
+def _lease_until():
+    try:
+        with open(REPLY_SCAN_LEASE_FILE, encoding="utf-8") as handle:
+            return float(json.load(handle).get("until", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
+def _set_lease(until):
+    try:
+        with open(REPLY_SCAN_LEASE_FILE, "w", encoding="utf-8") as handle:
+            json.dump({"until": until}, handle)
+    except OSError:
+        pass
+
+
+def take_reply_scan(bid_numbers, now=None):
+    """The bids for an auto scan, or [] while another computer has this
+    hour's scan. Taken only when there is something to scan."""
+    now = now or time.time()
+    if not bid_numbers:
+        return [], False
+    if _lease_until() > now:
+        return [], True
+    _set_lease(now + REPLY_SCAN_LEASE_SECONDS)
+    return bid_numbers, False
+
+
+def release_reply_scan():
+    _set_lease(0)
+
+
+def _reply_scan_request(request):
+    """The calls of the hourly reply scan: its bids, its replies, giving it back."""
+    if request.method == "GET":
+        return bool(request.GET.get("reply_pending") and request.GET.get("auto"))
+    if request.method != "POST":
+        return False
+    try:
+        body = json.loads(request.body or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(body, dict) and body.get("action") in ("published_replies", "reply_scan_release")
 
 
 # A bid is deleted from the representation list once its GeM End Date has
@@ -131,9 +187,12 @@ def _save_replies(body):
 @csrf_exempt
 @require_http_methods(["GET", "POST", "DELETE"])
 def gem_representation_results(request):
-    user, error = _require_role(request, {"admin", "analyser", "management"})
+    user, error = _require_role(request, {"admin", "analyser", "management", "user"})
     if error:
         return error
+    if user.role == "user" and not _reply_scan_request(request):
+        # A user's Chrome runs only the hourly reply scan.
+        return JsonResponse({"error": "You are not authorized for this action."}, status=403)
 
     if request.method == "GET":
         delete_ended_representations()
@@ -150,6 +209,9 @@ def gem_representation_results(request):
         # Representation Replies scan: marked bids FILED in the sheet whose
         # reply has not come yet.
         if request.GET.get("reply_pending"):
+            if request.GET.get("auto"):
+                bid_numbers, taken = take_reply_scan(reply_pending_bid_nos())
+                return JsonResponse({"bid_numbers": bid_numbers, "taken": taken})
             return JsonResponse({"bid_numbers": reply_pending_bid_nos()})
         if request.GET.get("pending_replies"):
             return JsonResponse({"bid_numbers": [
@@ -184,6 +246,10 @@ def gem_representation_results(request):
         deleted_ids = list(rows.values_list("id", flat=True))
         rows.delete()
         return JsonResponse({"deleted": len(deleted_ids), "deleted_ids": deleted_ids})
+
+    if isinstance(body, dict) and body.get("action") == "reply_scan_release":
+        release_reply_scan()
+        return JsonResponse({"released": True})
 
     if isinstance(body, dict) and body.get("action") == "published_replies":
         return JsonResponse(save_published_replies(body.get("results", []), user))

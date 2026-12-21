@@ -33,28 +33,6 @@
     <p id="opportunity-state" class="sync-state"></p>
   </section>
   <section class="sync-section">
-    <strong>Representation Replies</strong>
-    <ul class="uses">
-      <li><b>Scan Representation Replies</b> – searches GeM All Bids by bid number, only for the bids marked "For Representation" that are FILED in the representation sheet and still waiting for a reply. A bid with a reply goes back to its user's Bid To Be Participated. Log out of GeM first, or use a Chrome profile not logged in to GeM.</li>
-      <li><b>Auto-scan every hour</b> – while this Chrome is open, the scan runs by itself every hour when a filed bid waits for a reply. Its window opens behind your work and closes when done.</li>
-    </ul>
-    <label style="display:flex;align-items:center;gap:6px;margin:4px 0">
-      <input id="replies-auto" type="checkbox" checked> Auto-scan every hour
-    </label>
-    <p id="replies-auto-last" class="sync-state" style="margin-top:0"></p>
-    <div class="scan-options" style="grid-template-columns:1fr">
-      <label>Check this bid first (optional)
-        <input id="replies-first-bid" type="text" placeholder="e.g. GEM/2026/B/8262297" autocomplete="off">
-      </label>
-    </div>
-    <div class="button-row">
-      <button id="replies-start" type="button">Scan Representation Replies</button>
-      <button id="replies-stop" type="button" class="secondary" disabled>Stop</button>
-      <button id="replies-copy" type="button" class="secondary">Copy status</button>
-    </div>
-    <p id="replies-state" class="sync-state" role="status"></p>
-  </section>
-  <section class="sync-section">
     <strong>Awarded Bid/RA Ranking</strong>
     <ul class="uses">
       <li><b>Scan All Awarded Bid/RA Results</b> – saves every seller's rank and price (L1, L2…) of awarded bids to Financial Rankings.</li>
@@ -92,4 +70,4 @@
     <p id="product-state" class="sync-state" role="status"></p>
   </section>
   <p id="message"></p>
-</main><script src="../popup.js"></script><script src="financial-ranking-popup.js"></script><script src="product-scan-popup.js"></script><script src="representation-replies-popup.js"></script></body></html>
+</main><script src="../popup.js"></script><script src="financial-ranking-popup.js"></script><script src="product-scan-popup.js"></script></body></html>
