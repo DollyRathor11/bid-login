@@ -93,15 +93,41 @@ def _representation_data(result):
     }
 
 
+def bid_quantities(bid_nos):
+    """{BID NO: quantity} from the product bids priced for these bids, else
+    from the Post Bid results, clarifications or counter offers."""
+    from ..models import DesktopBid, PrinterBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return {}
+    ensure_aio_table()
+    ensure_toner_table()
+    quantities = {}
+    from ..models import GemBidResult, GemClarificationResult, GemCounterOffer
+
+    sources = [(model, "qty") for model in (DesktopBid, WorkstationBid, PrinterBid, AioBid, TonerBid)]
+    sources += [(model, "quantity") for model in (GemBidResult, GemClarificationResult, GemCounterOffer)]
+    for model, field in sources:
+        for bid_no, qty in model.objects.filter(bid_no__in=wanted).values_list("bid_no", field):
+            key = str(bid_no).strip().upper()
+            if qty and key not in quantities:
+                quantities[key] = qty
+    return quantities
+
+
 def replied_assignment_rows(skip_bid_nos, product_type=""):
     """Bids whose GeM replies the hourly reply scan saved on the assignment
     but which are not in My Representation (filed from another GeM login),
-    shaped like My Representation rows. Read-only: "from_replies" rows have
-    no delete. Ended bids are left out, as My Representation drops them."""
+    shaped like My Representation rows ("from_replies"):
+    a delete hides them (my_representation_hidden_at). Ended bids are left
+    out, as My Representation drops them."""
     skip = {str(bid_no or "").strip().upper() for bid_no in skip_bid_nos}
     queryset = (
         GemBidAssignment.objects.select_related("opportunity")
-        .filter(representation_marked_at__isnull=False)
+        .filter(representation_marked_at__isnull=False, my_representation_hidden_at__isnull=True)
         .exclude(status="skipped")
         .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now()))
     )
@@ -113,6 +139,7 @@ def replied_assignment_rows(skip_bid_nos, product_type=""):
         key = row.opportunity.bid_no.strip().upper()
         if replies and key not in skip and len(replies) > len(best.get(key, (None, []))[1]):
             best[key] = (row, replies)
+    quantities = bid_quantities(row.opportunity.bid_no for row, _ in best.values())
     results = []
     for row, replies in best.values():
         opportunity = row.opportunity
@@ -122,7 +149,7 @@ def replied_assignment_rows(skip_bid_nos, product_type=""):
             "bid_no": opportunity.bid_no,
             "product_type": opportunity.product_type,
             "item_name": opportunity.product_name,
-            "quantity": None,
+            "quantity": quantities.get(opportunity.bid_no.strip().upper()),
             "department": opportunity.department,
             "start_date": opportunity.bid_date.isoformat() if opportunity.bid_date else "",
             "end_date": opportunity.end_date.isoformat() if opportunity.end_date else "",
@@ -282,17 +309,26 @@ def gem_representation_results(request):
         raw_ids = body.get("ids", [])
         if not isinstance(raw_ids, list):
             return JsonResponse({"error": "ids must be a list."}, status=400)
-        result_ids = []
+        result_ids, assignment_ids = [], []
         for value in raw_ids:
+            text = str(value)
+            target = assignment_ids if text.startswith("reply-") else result_ids
             try:
-                result_ids.append(int(value))
+                target.append(int(text[len("reply-"):] if text.startswith("reply-") else text))
             except (TypeError, ValueError):
                 continue
-        if not result_ids:
+        if not result_ids and not assignment_ids:
             return JsonResponse({"error": "Select at least one bid."}, status=400)
         rows = GemRepresentationResult.objects.filter(id__in=result_ids)
         deleted_ids = list(rows.values_list("id", flat=True))
         rows.delete()
+        # A bid listed for its replies: hide it (every assignment of the bid),
+        # keeping the replies and the user's badge.
+        hidden = []
+        for assignment in GemBidAssignment.objects.select_related("opportunity").filter(id__in=assignment_ids):
+            GemBidAssignment.objects.filter(opportunity=assignment.opportunity).update(my_representation_hidden_at=timezone.now())
+            hidden.append(f"reply-{assignment.id}")
+        deleted_ids += hidden
         return JsonResponse({"deleted": len(deleted_ids), "deleted_ids": deleted_ids})
 
     if isinstance(body, dict) and body.get("action") == "reply_scan_release":

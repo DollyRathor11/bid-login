@@ -542,6 +542,9 @@ class GemBidAssignment(models.Model):
     # When the bid went back to the user's Bid To Be Participated: a reply was
     # published, or admin sent it back to the bidder.
     representation_returned_at = models.DateTimeField(blank=True, null=True)
+    # Removed from Post Bid's My Representation (a bid filed from another GeM
+    # login, listed there for its replies).
+    my_representation_hidden_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         db_table = "gem_bid_user_assignments"
