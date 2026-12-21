@@ -4,6 +4,8 @@ import { FaEye } from "react-icons/fa";
 import { sheetTitle } from "../../utils/representationSheet";
 import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
+import PostBidPagination from "../../components/Management/PostBidPagination";
+import { paginate } from "../../components/Management/paginateRows";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -27,6 +29,9 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [params] = useSearchParams();
   const bunchOnly = params.get("product") === "bunch";
   const visibleRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
+  const [page, setPage] = useState(1);
+  const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
+  useEffect(() => { setPage(1); }, [bunchOnly]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [sending, setSending] = useState(null);
@@ -86,8 +91,8 @@ export default function UserAssignedBids({ mode = "participate" }) {
         {!representationPage && <th className="px-4 py-4">Status</th>}
         <th className="px-4 py-4">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
-        {visibleRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
-          <td className="px-4 py-4 font-bold">{index + 1}</td>
+        {pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
+          <td className="px-4 py-4 font-bold">{offset + index + 1}</td>
           <BidNoCell row={row} className="px-4 py-4" />
           <DateCell value={row.bid_date} className="px-4 py-4" /><DateCell value={row.end_date} className="px-4 py-4" />
           <td className="max-w-md px-4 py-4 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
@@ -129,6 +134,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
         </td></tr>}
       </tbody>
     </table></div>
+    <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
     {repliesRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setRepliesRow(null)}>
       <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
