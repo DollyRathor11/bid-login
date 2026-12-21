@@ -1099,7 +1099,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       const body = JSON.stringify({ action: "published_replies", results: message.results || [] });
       const result = await api("/gem/representation-results/", { method: "POST", body });
       await mirrorToOtherBackends("/gem/representation-results/", body);
-      return { ok: true, replies: result.replies || 0, missing: result.missing || [] };
+      return { ok: true, replies: result.replies || 0, missing: result.missing || [], unchanged: result.unchanged || [] };
     }
     if (message.type === "GEM_REPRESENTATION_REPLIES_DONE") {
       if (!sender.tab) await closeReplyDocument();

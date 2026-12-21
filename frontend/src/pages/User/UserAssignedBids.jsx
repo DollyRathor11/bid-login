@@ -123,8 +123,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
           <div>
             <h3 className="text-base font-bold text-slate-900">Representation Reply</h3>
             <p className="mt-1 break-all text-xs text-slate-500">
-              Bid {repliesRow.bid_no}
-              {repliesRow.representation_replies[0]?.published_on ? ` · Published on GeM: ${repliesRow.representation_replies[0].published_on}` : ""}
+              Bid {repliesRow.bid_no} · {repliesRow.representation_replies.length} {repliesRow.representation_replies.length === 1 ? "reply" : "replies"}
             </p>
           </div>
           <button type="button" onClick={() => setRepliesRow(null)} className="font-bold text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
@@ -132,13 +131,13 @@ export default function UserAssignedBids({ mode = "participate" }) {
         <div className="mt-4 overflow-y-auto">
           <table className="w-full table-fixed border-collapse text-left text-sm">
             <thead className="sticky top-0 bg-slate-100 text-xs font-semibold uppercase text-slate-600"><tr>
-              <th className="w-1/6 px-3 py-2">Section</th><th className="px-3 py-2">Our Query</th><th className="px-3 py-2">Reply</th>
+              <th className="w-12 px-3 py-2">#</th><th className="px-3 py-2">Reply</th><th className="w-40 px-3 py-2">Published on GeM</th>
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {repliesRow.representation_replies.map((item, index) => <tr key={index} className="align-top">
-                <td className="break-words px-3 py-2 text-slate-600">{item.section || "—"}</td>
-                <td className="whitespace-pre-wrap break-words px-3 py-2 text-slate-700">{item.query || "—"}</td>
+                <td className="px-3 py-2 text-slate-500">{index + 1}</td>
                 <td className="whitespace-pre-wrap break-words px-3 py-2 font-medium text-slate-900">{item.reply}</td>
+                <td className="px-3 py-2 text-xs text-slate-500">{item.published_on || "—"}</td>
               </tr>)}
             </tbody>
           </table>
