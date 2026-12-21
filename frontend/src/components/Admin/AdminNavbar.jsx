@@ -639,6 +639,17 @@ const AdminNavbar = () => {
             <span className="text-sm font-medium">Admin Dashboard</span>
           </button>
 
+          {/* Bids cancelled from Representation Bids, with their reasons. */}
+          <button
+            type="button"
+            onClick={() => navigate("/admin-dashboard/representation-cancelled-bids")}
+            aria-current={isActive("/admin-dashboard/representation-cancelled-bids") ? "page" : undefined}
+            className={`mb-3 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition ${isActive("/admin-dashboard/representation-cancelled-bids") ? "bg-gray-700/70 text-white" : "text-gray-200 hover:bg-gray-700/50"}`}
+          >
+            <FaGavel className="text-red-400" />
+            <span className="text-sm font-medium">Representation Cancel Bid</span>
+          </button>
+
           {}
           <button
             onClick={() => setOpenAdmin(!openAdmin)}

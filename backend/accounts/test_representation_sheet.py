@@ -190,3 +190,20 @@ class SavedRepliesTests(SimpleTestCase):
         self.assertFalse(representation_replied(bid(representation_replies=[])))  # sent back by admin
         self.assertFalse(representation_replied(bid(representation_returned_at=None)))  # still waiting
         self.assertFalse(representation_replied(bid(status="skipped")))
+
+
+class CancelledRepresentationTests(SimpleTestCase):
+    def test_cancelled_bid_keeps_its_reason(self):
+        from datetime import datetime, timezone as tz
+        from types import SimpleNamespace
+        from .views.GemAssignments import _cancellation_data
+        when = datetime(2026, 12, 21, 10, 0, tzinfo=tz.utc)
+        row = SimpleNamespace(id=1, bid_no="GEM/2026/B/1", product_type="desktop", item="Desktop", department="Dept",
+                              bid_date=None, end_date=when, pdf_url="", assigned_to="ravi",
+                              representation_marked_at=when, representation_reason="Brand named",
+                              reason="Buyer already issued a corrigendum", cancelled_by="admin", cancelled_at=when)
+        data = _cancellation_data(row)
+        self.assertEqual(data["reason"], "Buyer already issued a corrigendum")
+        self.assertEqual(data["cancelled_by"], "admin")
+        self.assertEqual(data["bid_date"], "")
+        self.assertEqual(data["end_date"], when.isoformat())

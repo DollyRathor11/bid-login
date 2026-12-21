@@ -10,7 +10,10 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..models import GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, GemRepresentationResult, User
+from ..models import (
+    GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, GemRepresentationCancellation,
+    GemRepresentationResult, User,
+)
 from ..representation_sheet import sheet_rows
 from .Gem import _require_role
 from .GemOpportunityCleanup import delete_expired_bid_opportunities
@@ -525,8 +528,27 @@ def gem_bid_assignments(request):
             # Cancel Bid deletes the bid: its assignment, history and saved
             # representation data. The opportunity row stays only as a
             # deleted marker, so a later GeM scan does not bring it back.
+            # What the bid was and why it was cancelled are kept for the
+            # Representation Cancel Bid page.
+            reason = str(body.get("reason") or "").strip()[:2000]
+            if not reason:
+                return JsonResponse({"error": "Write why this bid is being cancelled."}, status=400)
             opportunity = assignment.opportunity
             with transaction.atomic():
+                GemRepresentationCancellation.objects.create(
+                    bid_no=opportunity.bid_no.strip(),
+                    product_type=opportunity.product_type or "",
+                    item=(opportunity.product_name or "")[:500],
+                    department=opportunity.department or "",
+                    bid_date=opportunity.bid_date,
+                    end_date=opportunity.end_date,
+                    pdf_url=opportunity.pdf_url or "",
+                    assigned_to=assignment.assigned_to.username,
+                    representation_marked_at=assignment.representation_marked_at,
+                    representation_reason=assignment.representation_reason or "",
+                    reason=reason,
+                    cancelled_by=user.username,
+                )
                 GemRepresentationResult.objects.filter(bid_no__iexact=opportunity.bid_no.strip()).delete()
                 assignment.delete()
                 GemBidOpportunity.objects.filter(id=opportunity.id).update(is_deleted=True)
@@ -593,6 +615,36 @@ def representation_rows(queryset):
 
 def _representation_response(data_rows):
     return JsonResponse({"results": data_rows})
+
+
+def _cancellation_data(row):
+    stamp = lambda value: value.isoformat() if value else ""
+    return {
+        "id": row.id,
+        "bid_no": row.bid_no,
+        "product_type": row.product_type,
+        "item": row.item,
+        "department": row.department,
+        "bid_date": stamp(row.bid_date),
+        "end_date": stamp(row.end_date),
+        "pdf_url": row.pdf_url,
+        "assigned_to": row.assigned_to,
+        "representation_marked_at": stamp(row.representation_marked_at),
+        "representation_reason": row.representation_reason,
+        "reason": row.reason,
+        "cancelled_by": row.cancelled_by,
+        "cancelled_at": stamp(row.cancelled_at),
+    }
+
+
+@require_http_methods(["GET"])
+def admin_representation_cancellations(request):
+    """Bids admin cancelled from Representation Bids, newest first, each
+    with the reason given."""
+    user, error = _require_role(request, {"admin", "management"})
+    if error:
+        return error
+    return JsonResponse({"results": [_cancellation_data(row) for row in GemRepresentationCancellation.objects.all()[:5000]]})
 
 
 @require_http_methods(["GET"])
