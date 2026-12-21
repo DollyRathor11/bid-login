@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { FaEye } from "react-icons/fa";
+import { sheetTitle } from "../../utils/representationSheet";
 import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 
@@ -86,9 +87,9 @@ export default function UserAssignedBids({ mode = "participate" }) {
             {/* Checked against the representation Google Sheet. */}
             {row.representation?.filed
               ? <span className="inline-flex whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200"
-                title={row.representation.sheet_status}>Filed, Waiting for Reply</span>
+                title={sheetTitle(row.representation)}>Filed, Waiting for Reply</span>
               : <span className="inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
-                title={row.representation?.sheet_read === false ? "The representation sheet could not be read just now" : row.representation?.sheet_status || "Not in the representation sheet"}>Representation Not Filed</span>}
+                title={sheetTitle(row.representation)}>Representation Not Filed</span>}
           </td>}
           {!representationPage && row.representation_returned && <td className="px-4 py-4">
             <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
