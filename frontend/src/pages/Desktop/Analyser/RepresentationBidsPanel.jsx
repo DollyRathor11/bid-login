@@ -182,7 +182,9 @@ export default function RepresentationBidsPanel() {
   const changeFilter = (setter) => (event) => { setter(event.target.value); setPage(1); };
   const clearFilters = () => { setSearch(""); setReplyFilter("all"); setDateFrom(""); setDateTo(""); setPage(1); };
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
-  const allVisibleSelected = pageRows.length > 0 && pageRows.every((row) => selectedIds.has(row.id));
+  // Bids filed from another GeM login come from the reply scan and can't be deleted here.
+  const deletableRows = pageRows.filter((row) => !row.from_replies);
+  const allVisibleSelected = deletableRows.length > 0 && deletableRows.every((row) => selectedIds.has(row.id));
 
   if (loading) return <div className="py-16 text-center text-sm font-medium text-gray-500">Loading representation bids...</div>;
   if (error) return <div className="m-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
@@ -252,7 +254,7 @@ export default function RepresentationBidsPanel() {
                   checked={allVisibleSelected}
                   onChange={(event) => setSelectedIds((current) => {
                     const next = new Set(current);
-                    pageRows.forEach((row) => (event.target.checked ? next.add(row.id) : next.delete(row.id)));
+                    deletableRows.forEach((row) => (event.target.checked ? next.add(row.id) : next.delete(row.id)));
                     return next;
                   })}
                   className="h-4 w-4 accent-red-600"
@@ -291,6 +293,7 @@ export default function RepresentationBidsPanel() {
                 )}
               </td>
               <td className="px-2 py-3 text-center">
+                {row.from_replies ? <span className="text-xs text-slate-400" title="Filed from another GeM login; reply saved by the reply scan">—</span> : (
                 <div className="flex items-center justify-center gap-3">
                   <input
                     type="checkbox"
@@ -314,6 +317,7 @@ export default function RepresentationBidsPanel() {
                     <FaTrash className="text-sm" aria-hidden="true" />
                   </button>
                 </div>
+                )}
               </td>
             </tr>
           ))}
