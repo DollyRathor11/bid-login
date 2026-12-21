@@ -217,18 +217,28 @@ def with_representation(data_rows):
     return data_rows
 
 
+def representation_replied(row):
+    """Back with the user because GeM published a reply (not sent back by
+    admin): later replies on the bid are still added to it."""
+    return (row.representation_marked_at is not None and row.representation_returned_at is not None
+            and row.status != "skipped" and bool(row.representation_replies))
+
+
 def reply_pending_bid_nos():
-    """Bids the Representation Replies scan reads: marked, still waiting,
-    not ended, and filed (FILED in the representation sheet, or found in
-    GeM's My Representations)."""
+    """Bids the Representation Replies scan reads: marked, not ended, filed
+    (FILED in the representation sheet, or found in GeM's My
+    Representations), and either still waiting or already replied (so every
+    later reply is saved too). Waiting bids come first."""
     sheet, _ = sheet_rows()
-    rows = list(
-        GemBidAssignment.objects.select_related("opportunity")
-        .filter(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
+    rows = [
+        row for row in GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False)
         .exclude(status="skipped")
         .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gt=timezone.now()))
         .order_by("representation_marked_at")
-    )
+        if representation_pending(row) or representation_replied(row)
+    ]
+    rows.sort(key=lambda row: row.representation_returned_at is not None)
     on_gem = gem_filed_bid_nos(row.opportunity.bid_no for row in rows)
     bid_nos = []
     for row in rows:
@@ -238,10 +248,19 @@ def reply_pending_bid_nos():
     return bid_nos
 
 
+def _reply_key(row):
+    """The same reply, whichever scan read it: the start of its query and the
+    reply, letters and digits only (the section is named differently by the
+    My Representation scan and GeM's reply page)."""
+    simple = lambda value: re.sub(r"[^a-z0-9]+", "", str(value or "").lower())
+    return simple(row.get("query"))[:60], simple(row.get("reply"))
+
+
 def save_published_replies(results, changed_by):
-    """Saves every query and reply GeM published on a waiting marked bid; a
-    bid with a reply goes back to its user's Bid To Be Participated."""
-    saved, bids, missing = 0, [], []
+    """Saves every reply GeM published on a marked bid. A waiting bid with a
+    reply goes back to its user's Bid To Be Participated; on a bid already
+    back with a reply, replies not saved yet are added to it."""
+    saved, bids, missing, unchanged = 0, [], [], []
     with transaction.atomic():
         for item in results if isinstance(results, list) else []:
             if not isinstance(item, dict):
@@ -260,26 +279,43 @@ def save_published_replies(results, changed_by):
             assignments = [
                 row for row in GemBidAssignment.objects.select_for_update().select_related("assigned_to")
                 .filter(opportunity__bid_no__iexact=bid_no)
-                if representation_pending(row)
+                if representation_pending(row) or representation_replied(row)
             ]
             if not assignments:
                 missing.append(bid_no)
                 continue
             if not rows:
                 continue
+            added_here = 0
             for assignment in assignments:
-                assignment.representation_replies = rows
-                assignment.representation_returned_at = timezone.now()
-                assignment.save(update_fields=["representation_replies", "representation_returned_at", "updated_at"])
+                if representation_pending(assignment):
+                    new_rows, action = rows, "representation_reply_received"
+                    assignment.representation_replies = rows
+                    assignment.representation_returned_at = timezone.now()
+                    fields = ["representation_replies", "representation_returned_at", "updated_at"]
+                else:
+                    existing = [row for row in assignment.representation_replies or [] if isinstance(row, dict)]
+                    known = {_reply_key(row) for row in existing}
+                    new_rows = [row for row in rows if _reply_key(row) not in known]
+                    if not new_rows:
+                        continue
+                    action = "representation_reply_added"
+                    assignment.representation_replies = existing + new_rows
+                    fields = ["representation_replies", "updated_at"]
+                assignment.save(update_fields=fields)
                 GemBidAssignmentHistory.objects.create(
-                    assignment=assignment, action="representation_reply_received",
+                    assignment=assignment, action=action,
                     from_user=assignment.assigned_to, to_user=assignment.assigned_to,
                     old_status=assignment.status, new_status=assignment.status,
                     changed_by=changed_by,
                 )
-            saved += len(rows)
-            bids.append(bid_no)
-    return {"replies": saved, "bid_numbers": bids, "missing": missing}
+                added_here = max(added_here, len(new_rows))
+            if added_here:
+                saved += added_here
+                bids.append(bid_no)
+            else:
+                unchanged.append(bid_no)
+    return {"replies": saved, "bid_numbers": bids, "missing": missing, "unchanged": unchanged}
 
 
 def sync_my_representation_replies(changed_by):
@@ -287,11 +323,12 @@ def sync_my_representation_replies(changed_by):
     also reaches the user: the waiting marked bid gets the replies and goes
     back to its user's Bid To Be Participated, as with the reply scan.
     Returns how many bids got a reply."""
-    pending = list(
-        GemBidAssignment.objects.select_related("opportunity")
-        .filter(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
+    pending = [
+        row for row in GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False)
         .exclude(status="skipped")
-    )
+        if representation_pending(row) or representation_replied(row)
+    ]
     keys = {row.opportunity.bid_no.strip().upper() for row in pending}
     if not keys:
         return 0

@@ -168,3 +168,25 @@ class ReplyScanLeaseTests(SimpleTestCase):
         self.assertTrue(allowed(post({"action": "reply_scan_release"})))
         self.assertFalse(allowed(post({"results": []})))
         self.assertFalse(allowed(factory.delete("/x/")))
+
+
+class SavedRepliesTests(SimpleTestCase):
+    def test_same_reply_from_either_scan_is_one_reply(self):
+        from .views.GemAssignments import _reply_key
+        from_page = {"section": "Bid Eligibility Criteria", "query": "Ground 1: Excessive turnover. The bid asks...",
+                     "reply": "The criteria have been fixed as per GEM."}
+        from_my_representation = {"section": "Eligibility", "query": "Ground 1: Excessive turnover The bid asks",
+                                  "reply": "The criteria have been fixed as per GEM"}
+        self.assertEqual(_reply_key(from_page), _reply_key(from_my_representation))
+        other = {**from_page, "query": "Ground 2: EMD asked from OEM"}
+        self.assertNotEqual(_reply_key(from_page), _reply_key(other))
+
+    def test_replied_bids_keep_getting_new_replies(self):
+        from types import SimpleNamespace
+        from .views.GemAssignments import representation_replied
+        bid = lambda **values: SimpleNamespace(**{"representation_marked_at": 1, "representation_returned_at": 2,
+                                                  "status": "assigned", "representation_replies": [{"reply": "x"}], **values})
+        self.assertTrue(representation_replied(bid()))
+        self.assertFalse(representation_replied(bid(representation_replies=[])))  # sent back by admin
+        self.assertFalse(representation_replied(bid(representation_returned_at=None)))  # still waiting
+        self.assertFalse(representation_replied(bid(status="skipped")))

@@ -30,7 +30,8 @@
       if (!offset && queryColumn > 0) section = clean(cells[0]) || section;
       const query = String(cells[queryColumn - offset] || "").trim();
       const reply = String(cells[replyColumn - offset] || "").trim();
-      if (query && reply) rows.push({ section, query, reply });
+      // Every reply is kept, even one whose query cell is empty.
+      if (reply) rows.push({ section, query, reply });
     }
     return rows;
   }
@@ -326,18 +327,28 @@
     const text = clean(doc.body?.textContent);
     if (NOTHING_PUBLISHED.test(text) && !/query/i.test(text)) return { outcome: "no_reply" };
     const tables = [...doc.querySelectorAll("table")];
-    const index = tables.findIndex((table) => [...table.querySelectorAll("tr")].some((row) => {
+    const isHeaderTable = (table) => [...table.querySelectorAll("tr")].some((row) => {
       const cells = [...row.querySelectorAll(":scope > td, :scope > th")].map((cell) => clean(cell.textContent));
       return cells.some((cell) => /^query/i.test(cell)) && cells.some((cell) => /^reply/i.test(cell));
-    }));
-    if (index < 0) {
+    });
+    if (!tables.some(isHeaderTable)) {
       return { outcome: "no_table", detail: `replies window ${url || "(written by GeM)"} has no Query/Reply table; text: ${text.slice(0, 120)}` };
     }
-    const rows = [...tables[index].querySelectorAll("tr")];
-    if (rows.length <= 1 && tables[index + 1]) rows.push(...tables[index + 1].querySelectorAll("tr"));
-    const cellRows = rows.map((row) => [...row.querySelectorAll(":scope > td, :scope > th")].map(fetchedCellText));
-    const parsed = parseReplyRows(cellRows);
-    if (!parsed.length) return { outcome: "no_reply", detail: `replies window table had ${cellRows.length} row(s)` };
+    // Every Query/Reply table on the page (GeM can publish replies more than
+    // once); a header-only table takes its rows from the table after it.
+    const parsed = [];
+    let cellRowsSeen = 0;
+    tables.forEach((table, index) => {
+      if (!isHeaderTable(table)) return;
+      const rows = [...table.querySelectorAll("tr")];
+      if (rows.length <= 1 && tables[index + 1] && !isHeaderTable(tables[index + 1])) rows.push(...tables[index + 1].querySelectorAll("tr"));
+      const cellRows = rows.map((row) => [...row.querySelectorAll(":scope > td, :scope > th")].map(fetchedCellText));
+      cellRowsSeen += cellRows.length;
+      for (const row of parseReplyRows(cellRows)) {
+        if (!parsed.some((item) => item.section === row.section && item.query === row.query && item.reply === row.reply)) parsed.push(row);
+      }
+    });
+    if (!parsed.length) return { outcome: "no_reply", detail: `replies window table had ${cellRowsSeen} row(s)` };
     if (/GEM\/\d{4}\/[BR]\/\d+/i.test(text) && !hasBidNo(text, bidNo)) {
       return { outcome: "no_table", detail: `replies window ${url} is for another bid` };
     }
@@ -416,6 +427,17 @@
       const detail = cardSummary(bidCard(bidNo) || card);
       await closeModals();
       return { outcome: "no_link", detail };
+    }
+    // GeM's reply page holds every published reply; it is read directly when
+    // the link names it (the popup can stay empty on GeM's side).
+    const replyPage = publishedRepresentationsUrl(link);
+    if (replyPage) {
+      await step("reading the published replies");
+      const direct = await repliesFromWindow({ url: replyPage }, bidNo);
+      if (direct.outcome !== "no_table") {
+        await closeModals();
+        return direct;
+      }
     }
     await step("opening View Representation");
     // The corrigendum popup still open behind can itself say "No details
@@ -541,7 +563,10 @@
           });
           if (!response?.ok) throw new Error(`${bidNo}: reply could not be saved (${response?.error || "no response"}).`);
           counts.saved += Number(response.replies || 0);
-          if (!response.replies) outcome = (response.missing || []).includes(bidNo) ? "not_tracked" : "no_match";
+          // unchanged: every reply read was saved on an earlier scan.
+          if (!response.replies && !(response.unchanged || []).includes(bidNo)) {
+            outcome = (response.missing || []).includes(bidNo) ? "not_tracked" : "no_match";
+          }
         }
         if (OUTCOME_NOTES[outcome]) {
           problems.push({ bidNo, reason: `${OUTCOME_NOTES[outcome]}${result.detail ? ` (${result.detail})` : ""}` });
