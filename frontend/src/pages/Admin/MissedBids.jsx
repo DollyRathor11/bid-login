@@ -4,6 +4,7 @@ import { FaArrowLeft } from "react-icons/fa";
 import { displayProductName, itemCategory } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
+import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
 import { paginate } from "../../components/Management/paginateRows";
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -38,6 +39,7 @@ export default function MissedBids() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [itemFilter, setItemFilter] = useState("all");
 
   useEffect(() => {
@@ -65,7 +67,8 @@ export default function MissedBids() {
     return total;
   }, {});
   const filteredRows = itemFilter === "all" ? rows : rows.filter((row) => rowCategory(row) === itemFilter);
-  const { pageRows, pageCount, currentPage, offset } = paginate(filteredRows, page);
+  const searchedRows = filterByBidNo(filteredRows, search);
+  const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
 
   return (
     <div className="rounded-2xl bg-white p-6 shadow-sm">
@@ -76,6 +79,7 @@ export default function MissedBids() {
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
             Item:
             <select value={itemFilter} onChange={(event) => { setItemFilter(event.target.value); setPage(1); }}
@@ -114,8 +118,8 @@ export default function MissedBids() {
           </thead>
           <tbody className="divide-y divide-slate-100">
             {loading && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
-            {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No missed bids.</td></tr>
+            {!loading && !searchedRows.length && !error && (
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">{filteredRows.length ? "No bids match this bid number." : "No missed bids."}</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
               <tr key={row.id} className="hover:bg-slate-50">

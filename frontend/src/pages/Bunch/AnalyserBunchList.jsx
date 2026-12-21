@@ -1,6 +1,7 @@
 import { useState } from "react";
 import BunchBidCard from "./BunchBidCard";
 import { upsRequest } from "../Ups/upsApi";
+import BidSearchBox from "../../components/common/BidSearchBox";
 
 const TABS = [
   { key: "pending", label: "Pending", icon: "⌛", color: "text-amber-600", badge: "bg-amber-100 text-amber-700" },
@@ -9,7 +10,7 @@ const TABS = [
   { key: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", badge: "bg-red-100 text-red-800" },
 ];
 
-export default function AnalyserBunchList({ data, loading, error, status, onStatus, onPage, onView, onDeleted, role = "analyser", dashboard = false }) {
+export default function AnalyserBunchList({ data, loading, error, status, onStatus, onPage, onView, onDeleted, search = "", onSearch, role = "analyser", dashboard = false }) {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -55,6 +56,9 @@ export default function AnalyserBunchList({ data, loading, error, status, onStat
       {tabs.map(tab => <button type="button" role="tab" aria-selected={status === tab.key} key={tab.key} onClick={() => { setSelectedIds(new Set()); setDeleteError(""); onStatus(tab.key); }}
         className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-3 py-4 text-sm font-medium transition ${status === tab.key ? `border-current bg-white ${tab.color}` : "border-transparent text-slate-500 hover:bg-white"}`}><span aria-hidden="true">{tab.icon}</span>{tab.label}</button>)}
     </div>
+    {onSearch && <div className="border-b border-gray-100 px-6 py-3">
+      <BidSearchBox value={search} onChange={value => { setSelectedIds(new Set()); setDeleteError(""); onSearch(value); }} />
+    </div>}
     {selected.length > 0 && <div className="flex justify-end px-5 py-3">
       <button type="button" disabled={deleting} onClick={() => deleteBids(selected, adminDelete
         ? `the approved products of ${selected.length} selected bunch bids` : `${selected.length} selected UPS bids`)}
@@ -75,7 +79,7 @@ export default function AnalyserBunchList({ data, loading, error, status, onStat
         </label> : label}
       </th>)}</tr></thead>
       <tbody>{loading ? <tr><td colSpan={headers.length} className="p-12 text-center text-sm text-slate-400">Loading bids...</td></tr>
-        : !error && !groups.length ? <tr><td colSpan={headers.length} className="p-12 text-center text-sm text-slate-400">No {TABS.find(tab => tab.key === status)?.label.toLowerCase() || "matching"} bunch bids found.</td></tr>
+        : !error && !groups.length ? <tr><td colSpan={headers.length} className="p-12 text-center text-sm text-slate-400">{search ? "No bids match this bid number." : `No ${TABS.find(tab => tab.key === status)?.label.toLowerCase() || "matching"} bunch bids found.`}</td></tr>
           : !error && groups.map((group, index) => <BunchBidCard key={group.bid_no} group={group} serialNumber={((data?.page || 1) - 1) * 10 + index + 1}
             onView={onView} role={role} dashboard={dashboard} approvedActions={approvedActions} adminDelete={adminDelete} deletion={deletion} />)}
       </tbody>

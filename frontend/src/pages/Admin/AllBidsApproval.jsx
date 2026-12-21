@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useGemBidLinks } from "../../utils/gemBidLinks";
 import { bunchAdminPath } from "../../utils/bunchNavigation";
 import RepresentationBids from "./RepresentationBids";
+import BidSearchBox from "../../components/common/BidSearchBox";
 
 const API = import.meta.env.VITE_API_URL;
 const PAGE_SIZE = 10;
@@ -153,10 +154,9 @@ export default function AllBidsApproval() {
     <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 p-6">
       <div>
         <h2 className="text-xl font-bold text-slate-900">All Bids Products Approval</h2>
-        <p className="mt-1 text-sm text-slate-500">Individual bids and Bunch Bids, including UPS.</p>
         {(userFilter || analyserFilter || productFilter !== "all") && <p className="mt-2 text-sm font-semibold text-blue-600">{PRODUCTS.find(([key]) => key === productFilter)?.[1] || "All products"}{userFilter ? ` · User: ${userFilter}` : analyserFilter ? ` · Analyser: ${analyserFilter}` : ""}</p>}
       </div>
-      <input aria-label="Search bids" value={search} onChange={event => { setSearch(event.target.value); setPage(1); }} placeholder="Search bid, model, product or analyser..." className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 sm:max-w-sm" />
+      <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} label="Search bids" placeholder="Search bid, model, product or analyser..." />
     </div>
     <div role="tablist" aria-label="Bid approval status" className="flex gap-2 overflow-x-auto bg-slate-50 px-5 pt-3">
       {TABS.map(tab => <button type="button" role="tab" aria-selected={activeTab.key === tab.key} key={tab.key} onClick={() => { const next = new URLSearchParams(params); next.set("status", tab.key); setParams(next); setPage(1); }} className={`whitespace-nowrap border-b-2 px-5 py-4 text-sm font-semibold ${activeTab.key === tab.key ? `rounded-t-xl border-current bg-white shadow-sm ${tab.color}` : "border-transparent text-slate-500 hover:bg-white"}`}><span aria-hidden="true" className="mr-2">{tab.icon}</span>{tab.label}</button>)}

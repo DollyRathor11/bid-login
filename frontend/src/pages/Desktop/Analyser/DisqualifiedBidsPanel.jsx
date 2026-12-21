@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { FaEye, FaSearch, FaTrash } from "react-icons/fa";
+import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
+import BidSearchBox from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 // "GEM/2026/B/8291220", "gem 2026 b 8291220" and "8291220" all find the bid.
@@ -170,17 +171,7 @@ export default function DisqualifiedBidsPanel({ showProductFilter = false }) {
         <div className="flex min-h-[76px] items-center justify-between gap-4 border-b border-gray-200 px-5 py-4">
           <div className="flex min-w-0 flex-wrap items-center gap-4">
             <h2 className="text-lg font-bold text-slate-900">Disqualified Bid</h2>
-            <label className="relative block w-72 max-w-full">
-              <span className="sr-only">Search by bid number</span>
-              <FaSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400" aria-hidden="true" />
-              <input
-                type="search"
-                value={search}
-                onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-                placeholder="Search bid no. (GEM/2026/B/8291220 or 8291220)"
-                className="w-full rounded border border-gray-300 py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-              />
-            </label>
+            <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
           </div>
           {selectedIds.size > 0 && (
             <div className="flex shrink-0 items-center">

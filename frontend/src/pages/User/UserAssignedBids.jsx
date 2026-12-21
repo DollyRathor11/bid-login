@@ -6,6 +6,7 @@ import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
+import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -28,7 +29,9 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [rows, setRows] = useState([]);
   const [params] = useSearchParams();
   const bunchOnly = params.get("product") === "bunch";
-  const visibleRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
+  const [search, setSearch] = useState("");
+  const listRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
+  const visibleRows = filterByBidNo(listRows, search);
   const [page, setPage] = useState(1);
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   useEffect(() => { setPage(1); }, [bunchOnly]);
@@ -77,7 +80,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
-      <p className="mt-1 text-xs text-slate-500">{representationPage ? "Bids you sent for representation from Bid To Be Participated." : "Bids assigned to you by the analyser."}</p>
+      <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} className="mt-3" />
     </div>
     {error && <div className="m-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice && <div className="m-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -128,7 +131,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
           </td>}
         </tr>)}
         {!visibleRows.length && <tr><td colSpan={columns} className="py-16 text-center text-gray-500">
-          {representationPage
+          {search.trim() && listRows.length ? "No bids match this bid number." : representationPage
             ? "No bids sent for representation yet."
             : bunchOnly ? "No bunch bids have been assigned to you." : "No bids have been assigned to you yet."}
         </td></tr>}

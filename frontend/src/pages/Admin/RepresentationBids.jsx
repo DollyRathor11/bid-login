@@ -5,6 +5,7 @@ import { sheetTitle } from "../../utils/representationSheet";
 import { displayProductName } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
+import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
 import { paginate } from "../../components/Management/paginateRows";
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -31,6 +32,7 @@ export default function RepresentationBids({ product: productProp = "", embedded
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [acting, setActing] = useState(null);
   // The bid whose reason is open in the popup.
   const [reasonRow, setReasonRow] = useState(null);
@@ -83,7 +85,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
   }, [product, user]);
 
   const filteredRows = rows.filter((row) => matches(row, filter));
-  const { pageRows, pageCount, currentPage, offset } = paginate(filteredRows, page);
+  const searchedRows = filterByBidNo(filteredRows, search);
+  const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
 
   return (
     <div className={embedded ? "bg-white" : "rounded-2xl bg-white p-6 shadow-sm"}>
@@ -94,6 +97,7 @@ export default function RepresentationBids({ product: productProp = "", embedded
           </h2>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
             Status:
             <select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}
@@ -128,8 +132,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
           </thead>
           <tbody className="divide-y divide-slate-100">
             {loading && <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
-            {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">No bids marked for representation.</td></tr>
+            {!loading && !searchedRows.length && !error && (
+              <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">{filteredRows.length ? "No bids match this bid number." : "No bids marked for representation."}</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
               <tr key={row.id} className="hover:bg-slate-50">
