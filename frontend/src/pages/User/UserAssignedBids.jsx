@@ -17,7 +17,7 @@ function PricingStage({ stage }) {
   if (stage?.key !== "admin") return <span className="text-slate-400">—</span>;
   return <span title="The pricing has reached Admin for approval."
     className="inline-flex whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
-    With Admin for Pricing
+    Awaiting Admin Approval
   </span>;
 }
 
