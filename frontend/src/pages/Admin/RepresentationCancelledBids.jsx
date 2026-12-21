@@ -56,43 +56,41 @@ export default function RepresentationCancelledBids() {
       <div className="rounded-xl border border-slate-200">
         <table className="w-full table-fixed divide-y divide-slate-200">
           <colgroup>
-            <col className="w-[6%]" /><col className="w-[17%]" /><col className="w-[11%]" /><col className="w-[24%]" />
-            <col className="w-[12%]" /><col className="w-[11%]" /><col className="w-[11%]" /><col className="w-[8%]" />
+            <col className="w-[7%]" /><col className="w-[20%]" /><col className="w-[13%]" /><col className="w-[29%]" />
+            <col className="w-[13%]" /><col className="w-[12%]" /><col className="w-[6%]" />
           </colgroup>
-          <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
+          <thead className="bg-slate-800 text-xs font-bold uppercase tracking-wide text-white">
             <tr>
-              <th className="px-2 py-3">S.No.</th>
-              <th className="px-2 py-3">Bid No.</th>
-              <th className="px-2 py-3">End Date</th>
-              <th className="px-2 py-3">Item</th>
-              <th className="px-2 py-3">Assigned To</th>
-              <th className="px-2 py-3">Cancelled On</th>
-              <th className="px-2 py-3">Cancelled By</th>
-              <th className="px-2 py-3 text-center">View</th>
+              <th className="px-4 py-3 text-left">S.No.</th>
+              <th className="px-4 py-3 text-left">Bid No.</th>
+              <th className="px-4 py-3 text-left">End Date</th>
+              <th className="px-4 py-3 text-left">Item</th>
+              <th className="px-4 py-3 text-left">Assigned To</th>
+              <th className="px-4 py-3 text-left">Cancelled On</th>
+              <th className="px-4 py-3 text-center">View</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
+            {loading && <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
             {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
+              <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
-              <tr key={row.id} className="align-top hover:bg-slate-50">
-                <td className="px-2 py-3 text-sm text-slate-600">{offset + index + 1}</td>
-                <td className="px-2 py-3 text-sm">
+              <tr key={row.id} className="align-middle hover:bg-slate-50">
+                <td className="px-4 py-3 text-left text-sm text-slate-600">{offset + index + 1}</td>
+                <td className="px-4 py-3 text-left text-sm">
                   {row.pdf_url
                     ? <a href={row.pdf_url} target="_blank" rel="noreferrer" title="Open/download GeM bid PDF"
                       className="break-all font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">{row.bid_no}</a>
                     : <span className="break-all font-semibold text-slate-800">{row.bid_no}</span>}
                 </td>
-                <DateCell value={row.end_date} className="px-2 py-3" />
-                <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
-                <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to || "—"}</td>
-                <DateCell value={row.cancelled_at} className="px-2 py-3" />
-                <td className="break-words px-2 py-3 text-sm text-slate-700">{row.cancelled_by || "—"}</td>
-                <td className="px-2 py-3 text-center">
+                <DateCell value={row.end_date} className="px-4 py-3 text-left" />
+                <td className="break-words px-4 py-3 text-left text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
+                <td className="break-words px-4 py-3 text-left text-sm font-semibold text-slate-800">{row.assigned_to || "—"}</td>
+                <DateCell value={row.cancelled_at} className="px-4 py-3 text-left" />
+                <td className="px-4 py-3 text-center">
                   <button type="button" onClick={() => setShown({ title: "Cancel Reason", bidNo: row.bid_no, text: row.reason })}
-                    title="View the full cancel reason" aria-label={`View cancel reason for ${row.bid_no}`}
+                    title="View the cancel reason" aria-label={`View cancel reason for ${row.bid_no}`}
                     className="inline-flex rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-800"><FaEye /></button>
                 </td>
               </tr>
