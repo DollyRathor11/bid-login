@@ -1,9 +1,16 @@
 {
   "manifest_version": 3,
   "name": "Acxxel GeM Desktop Workflow",
-  "version": "3.82.17",
+  "version": "3.82.18",
   "description": "Fills approved Desktop jobs and reads awarded Bid/RA rankings and seller statuses in an authenticated GeM tab.",
-  "permissions": ["storage", "tabs", "alarms", "scripting"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "alarms",
+    "scripting",
+    "offscreen",
+    "declarativeNetRequestWithHostAccess"
+  ],
   "host_permissions": [
     "http://127.0.0.1:8000/*",
     "http://localhost:8000/*",
@@ -12,7 +19,9 @@
     "https://www.acxxelbidding.com/*",
     "https://*.gem.gov.in/*"
   ],
-  "background": { "service_worker": "src/bid_project_part B/background.js" },
+  "background": {
+    "service_worker": "src/bid_project_part B/background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "32": "icons/icon32.png",
@@ -35,23 +44,42 @@
         "https://acxxelbidding.com/*",
         "https://www.acxxelbidding.com/*"
       ],
-      "js": ["src/app-bridge.js"]
+      "js": [
+        "src/app-bridge.js"
+      ]
     },
     {
-      "matches": ["https://*.gem.gov.in/*"],
-      "js": ["src/gem-page-bridge.js"],
+      "matches": [
+        "https://*.gem.gov.in/*"
+      ],
+      "js": [
+        "src/gem-page-bridge.js"
+      ],
       "run_at": "document_start",
-      "world": "MAIN"
+      "world": "MAIN",
+      "all_frames": true
     },
     {
-      "matches": ["https://*.gem.gov.in/*"],
-      "js": ["src/gem-content.js", "src/blocked-pins.js", "src/gem-bid-sync.js", "src/gem-login-id.js"],
+      "matches": [
+        "https://*.gem.gov.in/*"
+      ],
+      "js": [
+        "src/gem-content.js",
+        "src/blocked-pins.js",
+        "src/gem-bid-sync.js",
+        "src/gem-login-id.js"
+      ],
       "run_at": "document_idle"
     },
     {
-      "matches": ["https://bidplus.gem.gov.in/all-bids*"],
-      "js": ["src/gem-representation-replies.js"],
-      "run_at": "document_idle"
+      "matches": [
+        "https://bidplus.gem.gov.in/all-bids*"
+      ],
+      "js": [
+        "src/gem-representation-replies.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": true
     }
   ]
 }

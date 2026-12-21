@@ -45,6 +45,7 @@
   if (typeof chrome === "undefined" || !chrome.runtime?.onMessage) return;
 
   let running = false;
+  const FRAMED = (() => { try { return window.top !== window; } catch { return true; } })();
   const nodeText = (node) => clean(node?.textContent);
   const visible = (node) => {
     const box = node?.getBoundingClientRect?.();
@@ -483,12 +484,16 @@
       pending = pending.slice(1);
       resumes = 0;
     }
-    const finish = () => {
+    // failed: the scan did not get through, so the server may hand it to
+    // another computer.
+    const finish = (failed = false) => {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
-      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE" }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE", failed }).catch(() => {});
     };
     try { sessionStorage.setItem(RUN_MARK, "1"); } catch { /* storage blocked */ }
     try {
+      // Saved first, so a reload by GeM's bot check carries on from storage.
+      if (!resume) await report("running", "Waiting for GeM All Bids...");
       await waitFor(searchBox, 15000);
       while (pending.length) {
         const bidNo = pending[0];
@@ -536,11 +541,12 @@
         ? " No bid showed View Representation: log out of GeM, or run this from a Chrome profile not logged in to GeM."
         : "";
       await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved.${hint}`);
-      finish();
+      finish(Boolean(hint));
     } catch (error) {
-      // The tab stays open so the page can be looked at.
+      // A tab stays open so the page can be looked at; the hidden page closes.
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
       await report("failed", `${error.message || "Representation Replies failed."} Replies already read are saved.`);
+      if (FRAMED) finish(true);
     } finally {
       running = false;
     }
@@ -565,7 +571,8 @@
     if (!marked || running) return;
     // A refresh by the user (not GeM's search, which is a normal navigation)
     // stops the scan; gem-bid-sync.js tells the background, which clears it.
-    if (performance.getEntriesByType?.("navigation")?.[0]?.type === "reload") {
+    // Nobody can refresh the hidden page: a reload there is GeM's bot check.
+    if (!FRAMED && performance.getEntriesByType?.("navigation")?.[0]?.type === "reload") {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
       return;
     }
@@ -577,5 +584,19 @@
     }
     running = true;
     run(state.pending, state);
+  })();
+
+  // The hidden page of the hourly auto scan (an offscreen document, so the
+  // page is in a frame): once All Bids has really loaded (not GeM's bot
+  // check, which reloads the page), it asks the background for its bids.
+  (async () => {
+    if (!FRAMED) return;
+    try { if (sessionStorage.getItem(RUN_MARK) === "1") return; } catch { /* storage blocked */ }
+    if (!(await waitFor(searchBox, 30000)) || running) return;
+    const response = await chrome.runtime.sendMessage({ type: "CLAIM_REPLY_JOB" }).catch(() => null);
+    const bidNumbers = response?.bidNumbers || [];
+    if (!bidNumbers.length || running) return;
+    running = true;
+    run(bidNumbers);
   })();
 })();

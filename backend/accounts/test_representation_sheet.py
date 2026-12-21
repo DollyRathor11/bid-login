@@ -127,3 +127,44 @@ class FiledStatusOnBidsTests(SimpleTestCase):
         self.assertFalse(result["GEM/2026/B/2"]["filed"])
         self.assertTrue(result["GEM/2026/B/3"]["filed"])
         self.assertEqual(result["GEM/2026/B/3"]["sheet_status"], "Filed: found in GeM My Representations")
+
+
+class ReplyScanLeaseTests(SimpleTestCase):
+    """The hourly reply scan goes to one computer an hour."""
+
+    def setUp(self):
+        from .views import GemRepresentations
+        self.views = GemRepresentations
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        item = patch.object(GemRepresentations, "REPLY_SCAN_LEASE_FILE", str(Path(folder.name) / "lease.json"))
+        item.start()
+        self.addCleanup(item.stop)
+
+    def test_one_computer_an_hour(self):
+        take = self.views.take_reply_scan
+        self.assertEqual(take(["GEM/2026/B/1"], now=1000), (["GEM/2026/B/1"], False))
+        self.assertEqual(take(["GEM/2026/B/1"], now=1000 + 60), ([], True))
+        self.assertEqual(take(["GEM/2026/B/1"], now=1000 + 55 * 60 + 1), (["GEM/2026/B/1"], False))
+
+    def test_nothing_waiting_takes_nothing(self):
+        self.assertEqual(self.views.take_reply_scan([], now=1000), ([], False))
+        self.assertEqual(self.views.take_reply_scan(["GEM/2026/B/1"], now=1001), (["GEM/2026/B/1"], False))
+
+    def test_given_back_goes_to_the_next_computer(self):
+        self.views.take_reply_scan(["GEM/2026/B/1"], now=1000)
+        self.views.release_reply_scan()
+        self.assertEqual(self.views.take_reply_scan(["GEM/2026/B/1"], now=1001), (["GEM/2026/B/1"], False))
+
+    def test_a_user_may_only_make_the_reply_scan_calls(self):
+        from django.test import RequestFactory
+        allowed = self.views._reply_scan_request
+        factory = RequestFactory()
+        self.assertTrue(allowed(factory.get("/x/?reply_pending=1&auto=1")))
+        self.assertFalse(allowed(factory.get("/x/?reply_pending=1")))
+        self.assertFalse(allowed(factory.get("/x/")))
+        post = lambda body: factory.post("/x/", json.dumps(body), content_type="application/json")
+        self.assertTrue(allowed(post({"action": "published_replies", "results": []})))
+        self.assertTrue(allowed(post({"action": "reply_scan_release"})))
+        self.assertFalse(allowed(post({"results": []})))
+        self.assertFalse(allowed(factory.delete("/x/")))

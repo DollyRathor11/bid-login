@@ -538,43 +538,62 @@ async function startJob(jobId, product) {
   return { waitingForForm: true, tabId: gemTab.id };
 }
 
-// Representation Replies reads the public All Bids page in a tab of its own,
-// searching only the bids that still wait for a reply.
+// Representation Replies: every hour, on every Chrome where Acxxel is
+// logged in, the extension reads the replies GeM published for the bids FILED
+// for representation. GeM's All Bids page is public (no GeM login) but only
+// opens in a real browser, so it is loaded in a hidden offscreen document:
+// no tab, no window, nothing the user sees. The server hands the scan to one
+// computer an hour; a Chrome logged in to GeM (All Bids does not open there)
+// gives it back so another computer can run it.
 const GEM_ALL_BIDS_URL = "https://bidplus.gem.gov.in/all-bids";
 const REPLY_STATE_KEY = "gemRepresentationReplySync";
-const REPLY_TAB_KEY = "gemRepresentationReplyTab";
-
-// The reply scan runs only on All Bids: if GeM takes its tab to another page,
-// say so (with the address) instead of leaving the status on "searching".
-chrome.tabs.onUpdated.addListener(async (tabId, changeInfo) => {
-  if (!changeInfo.url || changeInfo.url.startsWith(GEM_ALL_BIDS_URL)) return;
-  const { [REPLY_TAB_KEY]: replyTab, [REPLY_STATE_KEY]: state } = await chrome.storage.local.get([REPLY_TAB_KEY, REPLY_STATE_KEY]);
-  if (replyTab !== tabId || !["starting", "running"].includes(state?.status)) return;
-  await chrome.storage.local.set({ [REPLY_STATE_KEY]: {
-    ...state,
-    status: "failed",
-    message: `GeM left All Bids and opened ${changeInfo.url.slice(0, 160)}; the scan stopped. ${state.message || ""}`.trim(),
-    updatedAt: Date.now(),
-  } });
-});
-
-async function waitForTabLoaded(tabId, timeoutMs = 30000) {
-  const end = Date.now() + timeoutMs;
-  while (Date.now() < end) {
-    const tab = await chrome.tabs.get(tabId);
-    if (tab.status === "complete") return tab;
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  throw new Error("The GeM All Bids page did not finish loading.");
-}
-
-// Auto scan: every hour the reply scan runs by itself (no click needed) when
-// a bid FILED in the sheet still waits for a reply. Off when the popup's
-// "Auto-scan every hour" box is unticked.
+const REPLY_JOB_KEY = "gemRepresentationReplyJob";
 const REPLY_AUTO_ALARM = "acxxel-representation-replies";
-const REPLY_AUTO_KEY = "gemRepresentationReplyAuto"; // false = off
 const REPLY_AUTO_LAST_KEY = "gemRepresentationReplyAutoLast";
 const REPLY_AUTO_MINUTES = 60;
+const REPLY_OFFSCREEN_URL = "src/reply-offscreen.html";
+const REPLY_FRAME_RULE_ID = 9101;
+// The All Bids page must start the scan within this time, or the run is
+// given up (GeM logged in here, or GeM did not load).
+const REPLY_CLAIM_MS = 90000;
+// A run with no progress for this long is over (its document is closed).
+const REPLY_STALE_MS = 180000;
+
+// GeM forbids framing (X-Frame-Options); lifted only for frames that are not
+// in any tab, i.e. this extension's hidden offscreen document.
+function allowGemInOffscreenFrame() {
+  if (!chrome.declarativeNetRequest?.updateSessionRules) return Promise.resolve();
+  return chrome.declarativeNetRequest.updateSessionRules({
+    removeRuleIds: [REPLY_FRAME_RULE_ID],
+    addRules: [{
+      id: REPLY_FRAME_RULE_ID,
+      priority: 1,
+      action: {
+        type: "modifyHeaders",
+        responseHeaders: [
+          { header: "x-frame-options", operation: "remove" },
+          { header: "content-security-policy", operation: "remove" },
+        ],
+      },
+      condition: {
+        requestDomains: ["bidplus.gem.gov.in"],
+        resourceTypes: ["sub_frame"],
+        tabIds: [chrome.tabs.TAB_ID_NONE],
+      },
+    }],
+  }).catch(() => {});
+}
+
+async function replyDocumentOpen() {
+  if (!chrome.offscreen) return false;
+  if (chrome.offscreen.hasDocument) return chrome.offscreen.hasDocument();
+  const contexts = await chrome.runtime.getContexts({ contextTypes: ["OFFSCREEN_DOCUMENT"] });
+  return contexts.length > 0;
+}
+
+async function closeReplyDocument() {
+  if (await replyDocumentOpen().catch(() => false)) await chrome.offscreen.closeDocument().catch(() => {});
+}
 
 function ensureReplyAutoAlarm() {
   chrome.alarms.get(REPLY_AUTO_ALARM, (alarm) => {
@@ -583,80 +602,59 @@ function ensureReplyAutoAlarm() {
 }
 ensureReplyAutoAlarm();
 
+const replyNote = (text) => chrome.storage.local.set({ [REPLY_AUTO_LAST_KEY]: { at: Date.now(), message: text } });
+const releaseReplyScan = () => api("/gem/representation-results/", {
+  method: "POST", body: JSON.stringify({ action: "reply_scan_release" }),
+}).catch(() => {});
+
 async function autoRepresentationReplies() {
-  const note = (text) => chrome.storage.local.set({ [REPLY_AUTO_LAST_KEY]: { at: Date.now(), message: text } });
-  const { [REPLY_AUTO_KEY]: enabled } = await chrome.storage.local.get(REPLY_AUTO_KEY);
-  if (enabled === false) return;
   await recoverAcxxelSession();
-  if (!(await settings()).token) {
-    await note("Skipped: Acxxel is not logged in in this Chrome.");
-    return;
+  if (!(await settings()).token) return replyNote("Skipped: Acxxel is not logged in in this Chrome.");
+  const { [REPLY_STATE_KEY]: current } = await chrome.storage.local.get(REPLY_STATE_KEY);
+  if (["starting", "running"].includes(current?.status) && Date.now() - Number(current.updatedAt || 0) < REPLY_STALE_MS) {
+    return replyNote("Skipped: the previous scan is still running.");
   }
+  await closeReplyDocument();  // one left by a run that stopped
+  const setState = (status, text) => chrome.storage.local.set({ [REPLY_STATE_KEY]: { status, message: text, updatedAt: Date.now() } });
+  // The server gives the bids to one computer an hour; an empty list means
+  // nothing waits, or another computer has this hour's scan.
+  const { bid_numbers: bidNumbers = [], taken = false } = await api("/gem/representation-results/?reply_pending=1&auto=1");
+  if (!bidNumbers.length) {
+    return replyNote(taken ? "Another computer is scanning replies this hour." : "No filed bid is waiting for a reply.");
+  }
+  await setState("starting", `Opening GeM All Bids (hidden) for ${bidNumbers.length} bids...`);
+  await chrome.storage.local.set({ [REPLY_JOB_KEY]: { bidNumbers, createdAt: Date.now() } });
   try {
-    const result = await startRepresentationReplies("", { auto: true });
-    await note(result.bids ? `Started a scan of ${result.bids} bids.` : "No bid was waiting for a reply.");
+    await allowGemInOffscreenFrame();
+    await chrome.offscreen.createDocument({
+      url: REPLY_OFFSCREEN_URL,
+      reasons: [chrome.offscreen.Reason?.IFRAME_SCRIPTING || "IFRAME_SCRIPTING"],
+      justification: "Reads the replies GeM published on its public All Bids page without opening a tab.",
+    });
   } catch (error) {
-    await note(`Not run: ${error.message}`);
+    await chrome.storage.local.remove(REPLY_JOB_KEY);
+    await setState("failed", `The hidden GeM page could not be opened: ${error.message}`);
+    await releaseReplyScan();
+    return replyNote(`Not run: ${error.message}`);
   }
+  // The All Bids page in the hidden document claims the job (CLAIM_REPLY_JOB).
+  const end = Date.now() + REPLY_CLAIM_MS;
+  while (Date.now() < end) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    if (!(await chrome.storage.local.get(REPLY_JOB_KEY))[REPLY_JOB_KEY]) {
+      return replyNote(`Scanning ${bidNumbers.length} bids in the background.`);
+    }
+  }
+  await chrome.storage.local.remove(REPLY_JOB_KEY);
+  await closeReplyDocument();
+  await setState("failed", "GeM All Bids did not open here (GeM may be logged in on this Chrome).");
+  await releaseReplyScan();
+  return replyNote("Skipped: GeM All Bids did not open here (GeM may be logged in on this Chrome).");
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === REPLY_AUTO_ALARM) autoRepresentationReplies().catch(() => {});
+  if (alarm.name === REPLY_AUTO_ALARM) autoRepresentationReplies().catch((error) => replyNote(`Not run: ${error.message}`));
 });
-
-async function startRepresentationReplies(firstBid = "", { auto = false } = {}) {
-  await recoverAcxxelSession();
-  if (!(await settings()).token) throw new Error("Open Acxxel and log in before scanning replies.");
-  const { [REPLY_STATE_KEY]: current, [REPLY_TAB_KEY]: oldTab } = await chrome.storage.local.get([REPLY_STATE_KEY, REPLY_TAB_KEY]);
-  if (["starting", "running"].includes(current?.status) && Date.now() - Number(current.updatedAt || 0) < 120000) {
-    throw new Error("Representation Replies is already running.");
-  }
-  // A window an earlier auto scan left open (it stays open when a scan
-  // fails) is closed, so hourly runs do not pile up windows.
-  if (auto && oldTab) {
-    await chrome.tabs.remove(oldTab).catch(() => {});
-    await chrome.storage.local.remove(REPLY_TAB_KEY);
-  }
-  const prefix = auto ? "Auto scan: " : "";
-  const setState = (status, text) => chrome.storage.local.set({ [REPLY_STATE_KEY]: { status, message: prefix + text, updatedAt: Date.now() } });
-  await chrome.storage.local.remove("gemRepresentationReplyStop");
-  await setState("starting", "Finding bids waiting for a reply...");
-  let tabId = null;
-  try {
-    const { bid_numbers: waiting = [] } = await api("/gem/representation-results/?reply_pending=1");
-    // "Check this bid first": that bid is searched before the rest (added even
-    // if it is not waiting, so an already-read reply can be read again).
-    const first = /^GEM\/\d{4}\/[BR]\/\d+$/i.test(String(firstBid || "").trim()) ? String(firstBid).trim().toUpperCase() : "";
-    const bidNumbers = first ? [first, ...waiting.filter((bidNo) => bidNo.toUpperCase() !== first)] : waiting;
-    if (!bidNumbers.length) {
-      await setState("complete", "No bid is waiting for a reply: no bid marked For Representation is FILED in the representation sheet.");
-      return { ok: true, bids: 0 };
-    }
-    await setState("starting", `Opening GeM All Bids for ${bidNumbers.length} bids...`);
-    // A tab in the background is slowed down by Chrome (GeM's search and
-    // popups take far longer), so All Bids opens in its own visible window.
-    // It closes by itself when the scan ends. An auto scan does not take the
-    // focus from whatever the user is working on.
-    const scanWindow = await chrome.windows.create({ url: GEM_ALL_BIDS_URL, focused: !auto, type: "normal", width: 1200, height: 850 });
-    tabId = scanWindow.tabs?.[0]?.id ?? (await chrome.tabs.query({ windowId: scanWindow.id }))[0]?.id;
-    await chrome.storage.local.set({ [REPLY_TAB_KEY]: tabId });
-    const tab = await waitForTabLoaded(tabId);
-    if (!String(tab.url || "").startsWith(GEM_ALL_BIDS_URL)) {
-      throw new Error("GeM did not open All Bids. Log out of GeM, or use a Chrome profile not logged in to GeM.");
-    }
-    let response = null;
-    for (let attempt = 0; attempt < 10 && !response; attempt += 1) {
-      response = await chrome.tabs.sendMessage(tabId, { type: "RUN_GEM_REPRESENTATION_REPLIES", bidNumbers }).catch(() => null);
-      if (!response) await new Promise((resolve) => setTimeout(resolve, 500));
-    }
-    if (!response?.ok) throw new Error(response?.error || "The All Bids page did not respond. Reload the extension and try again.");
-    return { ok: true, bids: bidNumbers.length };
-  } catch (error) {
-    await setState("failed", error.message);
-    if (tabId) await chrome.tabs.remove(tabId).catch(() => {});
-    throw error;
-  }
-}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   (async () => {
@@ -1089,8 +1087,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rejections: result.rejections || [],
       };
     }
-    if (message.type === "START_GEM_REPRESENTATION_REPLIES") {
-      return startRepresentationReplies(message.firstBid);
+    if (message.type === "CLAIM_REPLY_JOB") {
+      // The hidden All Bids page asks for its bids; each job is handed out once.
+      if (sender.tab) return { ok: true, bidNumbers: [] };
+      const { [REPLY_JOB_KEY]: job } = await chrome.storage.local.get(REPLY_JOB_KEY);
+      if (!job) return { ok: true, bidNumbers: [] };
+      await chrome.storage.local.remove(REPLY_JOB_KEY);
+      return { ok: true, bidNumbers: job.bidNumbers || [] };
     }
     if (message.type === "SAVE_GEM_REPRESENTATION_REPLIES") {
       const body = JSON.stringify({ action: "published_replies", results: message.results || [] });
@@ -1099,7 +1102,8 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return { ok: true, replies: result.replies || 0, missing: result.missing || [] };
     }
     if (message.type === "GEM_REPRESENTATION_REPLIES_DONE") {
-      if (sender.tab?.id) await chrome.tabs.remove(sender.tab.id).catch(() => {});
+      if (!sender.tab) await closeReplyDocument();
+      if (message.failed) await releaseReplyScan();
       return { ok: true };
     }
     if (message.type === "SAVE_GEM_BID_OPPORTUNITIES") {
@@ -1182,7 +1186,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (message.type === "GEM_TAB_USER_RELOADED") {
       const tabId = sender.tab?.id;
       if (!tabId) return { ok: false };
-      const stored = await chrome.storage.local.get(["gemBidSync", "gemOpportunitySync", REPLY_STATE_KEY, REPLY_TAB_KEY]);
+      const stored = await chrome.storage.local.get(["gemBidSync", "gemOpportunitySync"]);
       const stopped = [];
       for (const key of ["gemBidSync", "gemOpportunitySync"]) {
         const state = stored[key];
@@ -1190,11 +1194,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           await chrome.storage.local.remove(key);
           stopped.push(key);
         }
-      }
-      if (stored[REPLY_TAB_KEY] === tabId && ["starting", "running"].includes(stored[REPLY_STATE_KEY]?.status)) {
-        await chrome.storage.local.set({ gemRepresentationReplyStop: true });
-        await chrome.storage.local.remove([REPLY_STATE_KEY, REPLY_TAB_KEY]);
-        stopped.push(REPLY_STATE_KEY);
       }
       return { ok: true, stopped };
     }
