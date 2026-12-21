@@ -11,30 +11,13 @@ const API_BASE = import.meta.env.VITE_API_URL;
 // "For Representation" from Bid To Be Participated (same table, no button).
 // A bid comes back to Bid To Be Participated, marked, once GeM publishes a
 // reply on it or admin sends it back.
-// Where the bid's pricing stands; the bid leaves this page once admin approves it.
-const STAGE_STYLES = {
-  not_started: "bg-slate-50 text-slate-600 ring-slate-200",
-  draft: "bg-amber-50 text-amber-700 ring-amber-200",
-  analyser: "bg-sky-50 text-sky-700 ring-sky-200",
-  admin: "bg-indigo-50 text-indigo-700 ring-indigo-200",
-  re_analyze: "bg-orange-50 text-orange-700 ring-orange-200",
-  rejected: "bg-red-50 text-red-700 ring-red-200",
-  approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-};
-const STAGE_HINTS = {
-  not_started: "No pricing has been made for this bid yet.",
-  draft: "Pricing started but not yet submitted to the Analyser.",
-  analyser: "Pricing submitted; the Analyser is checking it.",
-  admin: "The Analyser has sent the pricing to Admin for approval.",
-  re_analyze: "Admin sent the pricing back to the Analyser.",
-  rejected: "Admin rejected this bid.",
-  approved: "Admin approved the pricing.",
-};
+// Shows only when the Analyser has sent the bid's pricing to Admin; the bid
+// leaves this page once admin approves it.
 function PricingStage({ stage }) {
-  const key = stage?.key || "not_started";
-  return <span title={STAGE_HINTS[key]}
-    className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${STAGE_STYLES[key] || STAGE_STYLES.not_started}`}>
-    {stage?.label || "Pricing Not Started"}
+  if (stage?.key !== "admin") return <span className="text-slate-400">—</span>;
+  return <span title="The pricing has reached Admin for approval."
+    className="inline-flex whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+    With Admin for Pricing
   </span>;
 }
 
