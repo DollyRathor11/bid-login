@@ -56,8 +56,8 @@ export default function RepresentationCancelledBids() {
       <div className="rounded-xl border border-slate-200">
         <table className="w-full table-fixed divide-y divide-slate-200">
           <colgroup>
-            <col className="w-[4%]" /><col className="w-[13%]" /><col className="w-[8%]" /><col className="w-[15%]" />
-            <col className="w-[8%]" /><col className="w-[6%]" /><col className="w-[22%]" /><col className="w-[9%]" /><col className="w-[9%]" /><col className="w-[6%]" />
+            <col className="w-[6%]" /><col className="w-[17%]" /><col className="w-[11%]" /><col className="w-[24%]" />
+            <col className="w-[12%]" /><col className="w-[11%]" /><col className="w-[11%]" /><col className="w-[8%]" />
           </colgroup>
           <thead className="bg-slate-800 text-left text-xs font-bold uppercase tracking-wide text-white">
             <tr>
@@ -66,17 +66,15 @@ export default function RepresentationCancelledBids() {
               <th className="px-2 py-3">End Date</th>
               <th className="px-2 py-3">Item</th>
               <th className="px-2 py-3">Assigned To</th>
-              <th className="px-2 py-3 text-center">User Reason</th>
-              <th className="px-2 py-3">Cancel Reason</th>
               <th className="px-2 py-3">Cancelled On</th>
               <th className="px-2 py-3">Cancelled By</th>
               <th className="px-2 py-3 text-center">View</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
+            {loading && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
             {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={10} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
               <tr key={row.id} className="align-top hover:bg-slate-50">
@@ -90,12 +88,6 @@ export default function RepresentationCancelledBids() {
                 <DateCell value={row.end_date} className="px-2 py-3" />
                 <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
                 <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to || "—"}</td>
-                <td className="px-2 py-3 text-center">
-                  <button type="button" onClick={() => setShown({ title: "Representation Reason", bidNo: row.bid_no, text: row.representation_reason || "No reason was given for this bid." })}
-                    title="View the user's representation reason" aria-label={`View representation reason for ${row.bid_no}`}
-                    className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
-                </td>
-                <td className="px-2 py-3 text-sm text-slate-800"><p className="line-clamp-3 whitespace-pre-wrap break-words">{row.reason}</p></td>
                 <DateCell value={row.cancelled_at} className="px-2 py-3" />
                 <td className="break-words px-2 py-3 text-sm text-slate-700">{row.cancelled_by || "—"}</td>
                 <td className="px-2 py-3 text-center">
