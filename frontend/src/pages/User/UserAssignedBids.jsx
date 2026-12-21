@@ -40,7 +40,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
     ["not_filed", "Representation Not Filed", (row) => !row.representation?.filed],
   ] : [
     ["admin", "Awaiting Admin Approval", (row) => row.pricing_stage?.key === "admin"],
-    ["not_admin", "Not Sent to Admin", (row) => row.pricing_stage?.key !== "admin"],
+    ["not_admin", "Pending for Pricing", (row) => row.pricing_stage?.key !== "admin"],
     ["reply", "Representation Reply Received", (row) => row.representation_returned && row.representation_reply_count > 0],
     ["sent_back", "Sent back by Admin", (row) => row.representation_returned && !row.representation_reply_count],
   ];
