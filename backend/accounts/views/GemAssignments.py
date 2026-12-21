@@ -176,21 +176,41 @@ def representation_pending_for_admin(data_rows):
             if row.get("representation_marked") and not row.get("representation_returned") and row.get("status") != "skipped"]
 
 
+def gem_filed_bid_nos(bid_nos):
+    """Of these bids, the ones (upper case) the My Representation scan found
+    representations for on GeM: filed even if the sheet does not say so."""
+    keys = {str(bid_no or "").strip().upper() for bid_no in bid_nos if bid_no}
+    if not keys:
+        return set()
+    query = Q()
+    for key in keys:
+        query |= Q(bid_no__iexact=key)
+    return {
+        result.bid_no.strip().upper()
+        for result in GemRepresentationResult.objects.filter(query).only("bid_no", "representations")
+        if any(isinstance(row, dict) and row.get("representation") for row in result.representations or [])
+    }
+
+
 def with_representation(data_rows):
     """Adds "representation" to marked bids: whether a representation was
-    filed (the representation Google Sheet says FILED for the bid) and how
-    many replies GeM has published."""
+    filed (the representation Google Sheet says FILED for the bid, on any
+    tab, or GeM's My Representations shows one) and how many replies GeM
+    has published."""
     marked = [row for row in data_rows if row.get("representation_marked")]
     if not marked:
         return data_rows
     sheet, sheet_ok = sheet_rows()
+    on_gem = gem_filed_bid_nos(row["bid_no"] for row in marked)
     for row in marked:
-        sheet_row = sheet.get(row["bid_no"].strip().upper()) or {}
+        key = row["bid_no"].strip().upper()
+        sheet_row = sheet.get(key) or {}
+        filed_on_gem = key in on_gem and not sheet_row.get("filed")
         row["representation"] = {
-            "filed": bool(sheet_row.get("filed")),
-            "in_sheet": bool(sheet_row),
-            "sheet_status": sheet_row.get("status", ""),
-            "sheet_tab": sheet_row.get("tab", ""),
+            "filed": bool(sheet_row.get("filed")) or key in on_gem,
+            "in_sheet": bool(sheet_row) or filed_on_gem,
+            "sheet_status": "Filed: found in GeM My Representations" if filed_on_gem else sheet_row.get("status", ""),
+            "sheet_tab": "" if filed_on_gem else sheet_row.get("tab", ""),
             "sheet_read": sheet_ok,
             "replies": len(row.get("representation_replies") or []),
         }
@@ -199,17 +219,23 @@ def with_representation(data_rows):
 
 def reply_pending_bid_nos():
     """Bids the Representation Replies scan reads: marked, still waiting,
-    not ended, and FILED in the representation sheet."""
+    not ended, and filed (FILED in the representation sheet, or found in
+    GeM's My Representations)."""
     sheet, _ = sheet_rows()
-    rows = (
+    rows = list(
         GemBidAssignment.objects.select_related("opportunity")
         .filter(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
         .exclude(status="skipped")
         .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gt=timezone.now()))
         .order_by("representation_marked_at")
     )
-    return [row.opportunity.bid_no for row in rows
-            if (sheet.get(row.opportunity.bid_no.strip().upper()) or {}).get("filed")]
+    on_gem = gem_filed_bid_nos(row.opportunity.bid_no for row in rows)
+    bid_nos = []
+    for row in rows:
+        key = row.opportunity.bid_no.strip().upper()
+        if ((sheet.get(key) or {}).get("filed") or key in on_gem) and row.opportunity.bid_no not in bid_nos:
+            bid_nos.append(row.opportunity.bid_no)
+    return bid_nos
 
 
 def save_published_replies(results, changed_by):
