@@ -449,6 +449,10 @@ def gem_bid_assignments(request):
             if not want_pending:
                 # Bid To Be Participated: where each bid's pricing stands.
                 results = with_pricing_stage(results)
+            # Users see only that a reply came; the reply is read in Post Bid.
+            for row in results:
+                row["representation_reply_count"] = len(row.get("representation_replies") or [])
+                row["representation_replies"] = []
             return JsonResponse({"employees": [], "results": results})
         assignments = GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         if user.role == "user":
