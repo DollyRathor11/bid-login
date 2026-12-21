@@ -14,6 +14,7 @@ import { componentPriceValue, findUnpricedComponent, priceInputValue } from "../
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import RejectBidDialog from "../../../components/Admin/RejectBidDialog";
+import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -475,6 +476,7 @@ export default function DesktopBidApproval() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [bidSearch, setBidSearch] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [selectedBidIds, setSelectedBidIds] = useState(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -828,9 +830,10 @@ export default function DesktopBidApproval() {
     { label: "Action", width: "w-32" },
   ];
 
-  const totalPages = Math.ceil(bids.length / ROWS_PER_PAGE);
+  const filteredBids = filterByBidNo(bids, bidSearch);
+  const totalPages = Math.ceil(filteredBids.length / ROWS_PER_PAGE);
   const startIdx = (currentPage - 1) * ROWS_PER_PAGE;
-  const pageBids = bids.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const pageBids = filteredBids.slice(startIdx, startIdx + ROWS_PER_PAGE);
   const half = Math.floor(MAX_PAGE_BTNS / 2);
   let pageStart = Math.max(1, currentPage - half);
   let pageEnd = Math.min(totalPages, pageStart + MAX_PAGE_BTNS - 1);
@@ -866,9 +869,12 @@ export default function DesktopBidApproval() {
             )}
           </button>
         ))}
+        {activeTab !== "representation" && (
+          <BidSearchBox value={bidSearch} onChange={(value) => { setBidSearch(value); setCurrentPage(1); }} className="mb-3 ml-auto basis-96" />
+        )}
         {activeTab === "approved" && selectedBidIds.size > 0 && (
           <button type="button" onClick={handleBulkDelete} disabled={bulkDeleting}
-            className="mb-3 ml-auto inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+            className="mb-3 inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
             <FaTrash aria-hidden="true" />
             {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
           </button>
@@ -881,6 +887,8 @@ export default function DesktopBidApproval() {
         <div className="p-20 text-center text-gray-400">Loading...</div>
       ) : bids.length === 0 ? (
         <div className="p-20 text-center text-gray-400">No records found</div>
+      ) : filteredBids.length === 0 ? (
+        <div className="p-20 text-center text-gray-400">No bids match this bid number.</div>
       ) : (
         <>
           <div className="overflow-x-auto">
@@ -963,8 +971,8 @@ export default function DesktopBidApproval() {
           {totalPages > 1 && (
             <div className="flex items-center justify-center px-6 py-4 border-t border-gray-100 bg-gray-50 gap-4">
               <p className="text-xs text-gray-500">
-                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, bids.length)}</span>{" "}
-                of <span className="font-semibold text-gray-700">{bids.length}</span>
+                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, filteredBids.length)}</span>{" "}
+                of <span className="font-semibold text-gray-700">{filteredBids.length}</span>
               </p>
               <div className="flex items-center gap-1">
                 <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)}

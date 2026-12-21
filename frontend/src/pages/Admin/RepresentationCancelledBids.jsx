@@ -4,6 +4,7 @@ import { displayProductName } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
+import BidSearchBox from "../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -48,9 +49,7 @@ export default function RepresentationCancelledBids() {
         <h2 className="text-xl font-bold text-slate-800">
           Representation Cancel Bid <span className="text-slate-400">({filteredRows.length})</span>
         </h2>
-        <input aria-label="Search cancelled bids" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-          placeholder="Search bid, item, user or reason..."
-          className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-100 sm:max-w-xs" />
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} label="Search cancelled bids" placeholder="Search bid, item, user or reason..." />
       </div>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
       <div className="rounded-xl border border-slate-200">

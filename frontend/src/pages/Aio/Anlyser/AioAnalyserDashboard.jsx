@@ -5,6 +5,7 @@ import { GemBidNo } from "../../../utils/GemBidNo";
 import GemUploadButton from "../../../components/analyser/GemUploadButton";
 import { startGemUpload } from "../../../utils/gemUpload";
 import { useNavigate } from "react-router-dom";
+import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const API_MAP = {
@@ -24,6 +25,7 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
     const [reAnalyzeCount, setReAnalyzeCount] = useState(0);
     const [gemTransferCount, setGemTransferCount] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
+    const [search, setSearch] = useState("");
     const [selectedIds, setSelectedIds] = useState(new Set());
     const [bulkDeleting, setBulkDeleting] = useState(false);
     const [deletingId, setDeletingId] = useState(null);
@@ -43,6 +45,7 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
 
     useEffect(() => {
         setCurrentPage(1);
+        setSearch("");
         setSelectedIds(new Set());
         fetchBids();
     }, [product, activeTab]);
@@ -110,11 +113,14 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
         }
     };
 
-        const totalPages = Math.max(1, Math.ceil(bids.length / ITEMS_PER_PAGE));
+    // Bid-number search narrows the list before it is split into pages.
+    const filteredBids = filterByBidNo(bids, search);
+    const handleSearch = (value) => { setSearch(value); setCurrentPage(1); };
+    const totalPages = Math.max(1, Math.ceil(filteredBids.length / ITEMS_PER_PAGE));
 
         const safePage = Math.min(currentPage, totalPages);
 
-    const paginatedBids = bids.slice(
+    const paginatedBids = filteredBids.slice(
         (safePage - 1) * ITEMS_PER_PAGE,
         safePage * ITEMS_PER_PAGE
     );
@@ -227,7 +233,7 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
 
         <div className="w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
 
-            <div className="flex gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
+            <div className="flex items-center gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
 
                 <button
                     onClick={() => setActiveTab("pending")}
@@ -298,6 +304,10 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
                         </span>
                     )}
                 </button>
+
+                <div className="ml-auto flex items-center py-2">
+                    <BidSearchBox value={search} onChange={handleSearch} className="!w-80" />
+                </div>
 
             </div>
 
@@ -446,13 +456,15 @@ export default function AioAnalyserDashboard({ product = "aio" }) {
                             </tr>
                         )}
 
-                        {!loading && bids.length === 0 && (
+                        {!loading && filteredBids.length === 0 && (
                             <tr>
                                 <td
                                     colSpan={bodyColSpan}
                                     className="text-center py-16 text-gray-400 font-medium"
                                 >
-                                    {activeTab === "gem-transfer"
+                                    {bids.length > 0
+                                        ? "No bids match this bid number."
+                                        : activeTab === "gem-transfer"
                                         ? "No approved manually-created products found."
                                         : "No bids found."}
                                 </td>

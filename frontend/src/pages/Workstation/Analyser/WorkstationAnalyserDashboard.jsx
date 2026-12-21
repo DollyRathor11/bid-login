@@ -5,6 +5,7 @@ import { GemBidNo } from "../../../utils/GemBidNo";
 import GemUploadButton from "../../../components/analyser/GemUploadButton";
 import { startGemUpload } from "../../../utils/gemUpload";
 import { useNavigate } from "react-router-dom";
+import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
 import { FaTrash } from "react-icons/fa";
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -21,6 +22,7 @@ export default function WorkstationAnalyserDashboard() {
   const [reAnalyzeCount, setReAnalyzeCount] = useState(0);
   const [gemTransferCount, setGemTransferCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [selectedBidIds, setSelectedBidIds] = useState(new Set());
   const [deletingId, setDeletingId] = useState(null);
   const [gemStartingId, setGemStartingId] = useState(null);
@@ -39,6 +41,7 @@ export default function WorkstationAnalyserDashboard() {
 
   useEffect(() => {
     setCurrentPage(1);
+    setSearch("");
     setSelectedBidIds(new Set());
     fetchBids();
   }, [activeTab]);
@@ -91,9 +94,12 @@ export default function WorkstationAnalyserDashboard() {
     }
   };
 
-  const totalPages = Math.max(1, Math.ceil(bids.length / ITEMS_PER_PAGE));
+  // Bid-number search narrows the list before it is split into pages.
+  const filteredBids = filterByBidNo(bids, search);
+  const handleSearch = (value) => { setSearch(value); setCurrentPage(1); };
+  const totalPages = Math.max(1, Math.ceil(filteredBids.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedBids = bids.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const paginatedBids = filteredBids.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
   let startPage = Math.max(1, safePage - Math.floor(VISIBLE_PAGES / 2));
   let endPage = startPage + VISIBLE_PAGES - 1;
@@ -164,7 +170,7 @@ export default function WorkstationAnalyserDashboard() {
 
   return (
     <div className="w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-      <div className="flex gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
+      <div className="flex items-center gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
         <button
           onClick={() => setActiveTab("pending")}
           className={`py-4 px-2 text-sm font-semibold transition-all flex items-center gap-2 ${
@@ -209,13 +215,16 @@ export default function WorkstationAnalyserDashboard() {
           <span>↗</span><span>Transfer Catalogue to GeM</span>
           {gemTransferCount > 0 && <span className="bg-blue-600 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">{gemTransferCount > 99 ? "99+" : gemTransferCount}</span>}
         </button>
-        {activeTab === "approved" && selectedBidIds.size > 0 && (
-          <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
-            className="ml-auto inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
-            <FaTrash aria-hidden="true" />
-            {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-3 py-2">
+          <BidSearchBox value={search} onChange={handleSearch} className="!w-80" />
+          {activeTab === "approved" && selectedBidIds.size > 0 && (
+            <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
+              className="inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <FaTrash aria-hidden="true" />
+              {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
+            </button>
+          )}
+        </div>
       </div>
 
       {gemMessage && (
@@ -308,10 +317,10 @@ export default function WorkstationAnalyserDashboard() {
               </tr>
             )}
 
-            {!loading && bids.length === 0 && (
+            {!loading && filteredBids.length === 0 && (
               <tr>
                 <td colSpan={activeTab === "approved" ? 11 : isApprovedView ? 9 : 8} className="text-center py-16 text-gray-400 font-medium">
-                  No bids found.
+                  {bids.length > 0 ? "No bids match this bid number." : "No bids found."}
                 </td>
               </tr>
             )}

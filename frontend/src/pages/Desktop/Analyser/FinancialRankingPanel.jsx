@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { FaEye, FaSearch, FaTrash } from "react-icons/fa";
+import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
+import BidSearchBox from "../../../components/common/BidSearchBox";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 const COMPANY = "LAPS N TABS TECHNOLOGY PRIVATE LIMITED";
@@ -238,21 +239,8 @@ export default function FinancialRankingPanel() {
         </div>
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <label htmlFor="awarded-bid-search" className="mb-1.5 block text-xs font-semibold text-slate-600">Search Bid No.</label>
-        <div className="relative max-w-xl">
-          <FaSearch aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-          <input
-            id="awarded-bid-search"
-            type="search"
-            value={search}
-            onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-            placeholder="Enter complete or partial Bid No., e.g. 8035070"
-            className="w-full rounded-lg border border-slate-300 bg-white py-2.5 pl-10 pr-24 text-sm text-slate-800 outline-none placeholder:text-slate-400 focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-          />
-          {search && (
-            <button type="button" onClick={() => { setSearch(""); setPage(1); }} className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800">Clear</button>
-          )}
-        </div>
+        <p className="mb-1.5 text-xs font-semibold text-slate-600">Search Bid No.</p>
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} className="max-w-xl" placeholder="Enter complete or partial Bid No., e.g. 8035070" />
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Bid start date filter">
         <div className="w-full text-sm font-semibold text-slate-700 sm:w-auto sm:self-center">Bid Start Date</div>

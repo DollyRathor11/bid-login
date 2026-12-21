@@ -5,6 +5,7 @@ import { GemBidNo } from "../../../utils/GemBidNo";
 import GemUploadButton from "../../../components/analyser/GemUploadButton";
 import { startGemUpload } from "../../../utils/gemUpload";
 import { useNavigate } from "react-router-dom";
+import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
 import { FaTrash } from "react-icons/fa";
 
 const API_MAP = {
@@ -24,6 +25,7 @@ export default function AnalyserDashboard({ product = "desktop" }) {
     const [reAnalyzeCount, setReAnalyzeCount] = useState(0);
     const [gemTransferCount, setGemTransferCount] = useState(0);
     const [currentPage, setCurrentPage] = useState(1);
+    const [search, setSearch] = useState("");
     const [selectedBidIds, setSelectedBidIds] = useState(new Set());
     const [deletingId, setDeletingId] = useState(null);
     const [gemStartingId, setGemStartingId] = useState(null);
@@ -43,6 +45,7 @@ export default function AnalyserDashboard({ product = "desktop" }) {
 
     useEffect(() => {
         setCurrentPage(1);
+        setSearch("");
         setSelectedBidIds(new Set());
         fetchBids();
     }, [product, activeTab]);
@@ -111,11 +114,14 @@ export default function AnalyserDashboard({ product = "desktop" }) {
         }
     };
 
-        const totalPages = Math.max(1, Math.ceil(bids.length / ITEMS_PER_PAGE));
+    // Bid-number search narrows the list before it is split into pages.
+    const filteredBids = filterByBidNo(bids, search);
+    const handleSearch = (value) => { setSearch(value); setCurrentPage(1); };
+    const totalPages = Math.max(1, Math.ceil(filteredBids.length / ITEMS_PER_PAGE));
 
         const safePage = Math.min(currentPage, totalPages);
 
-    const paginatedBids = bids.slice(
+    const paginatedBids = filteredBids.slice(
         (safePage - 1) * ITEMS_PER_PAGE,
         safePage * ITEMS_PER_PAGE
     );
@@ -277,13 +283,16 @@ export default function AnalyserDashboard({ product = "desktop" }) {
                     )}
                 </button>
 
-                {activeTab === "approved" && selectedBidIds.size > 0 && (
-                    <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
-                        className="ml-auto inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
-                        <FaTrash aria-hidden="true" />
-                        {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
-                    </button>
-                )}
+                <div className="ml-auto flex items-center gap-3 py-2">
+                    <BidSearchBox value={search} onChange={handleSearch} className="!w-80" />
+                    {activeTab === "approved" && selectedBidIds.size > 0 && (
+                        <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
+                            className="inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+                            <FaTrash aria-hidden="true" />
+                            {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
+                        </button>
+                    )}
+                </div>
 
             </div>
 
@@ -426,13 +435,15 @@ export default function AnalyserDashboard({ product = "desktop" }) {
                             </tr>
                         )}
 
-                        {!loading && bids.length === 0 && (
+                        {!loading && filteredBids.length === 0 && (
                             <tr>
                                 <td
                                     colSpan={activeTab === "approved" ? 11 : isApprovedView ? 9 : 8}
                                     className="text-center py-16 text-gray-400 font-medium"
                                 >
-                                    {activeTab === "gem-transfer"
+                                    {bids.length > 0
+                                        ? "No bids match this bid number."
+                                        : activeTab === "gem-transfer"
                                         ? "No approved manually-created products found."
                                         : "No bids found."}
                                 </td>
