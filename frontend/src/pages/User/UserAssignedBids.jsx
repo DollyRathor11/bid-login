@@ -19,7 +19,7 @@ const API_BASE = import.meta.env.VITE_API_URL;
 function PricingStage({ stage }) {
   if (stage?.key !== "admin") return <span className="text-slate-400">—</span>;
   return <span title="The pricing has reached Admin for approval."
-    className="inline-flex whitespace-nowrap rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
+    className="inline-flex rounded-full bg-indigo-50 leading-snug px-2.5 py-1 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200">
     Awaiting Admin Approval
   </span>;
 }
@@ -112,45 +112,45 @@ export default function UserAssignedBids({ mode = "participate" }) {
       <span>{notice} <Link to="/user/representation" className="font-bold underline">Open Representation</Link></span>
       <button type="button" onClick={() => setNotice("")} className="font-bold opacity-60 hover:opacity-100" aria-label="Close">✕</button>
     </div>}
-    <div className="overflow-x-auto"><table className="min-w-[800px] w-full text-left text-sm">
+    <div><table className="w-full text-left text-sm">
       <thead className="bg-slate-800 text-xs uppercase text-white"><tr>
-        <th className="px-4 py-4">S.No.</th><th className="px-4 py-4">Bid No.</th><th className="px-4 py-4">Start Date</th><th className="px-4 py-4">End Date</th><th className="px-4 py-4">Item</th><th className="px-4 py-4">Corrigendum</th>
-        {representationPage && <th className="px-4 py-4 text-center">Reason</th>}
-        {!representationPage && <th className="px-4 py-4">Status</th>}
-        <th className="px-4 py-4">{representationPage ? "Status" : "Representation"}</th>
+        <th className="px-3 py-3">S.No.</th><th className="px-3 py-3">Bid No.</th><th className="px-3 py-3">Start Date</th><th className="px-3 py-3">End Date</th><th className="px-3 py-3">Item</th><th className="px-3 py-3">Corrigendum</th>
+        {representationPage && <th className="px-3 py-3 text-center">Reason</th>}
+        {!representationPage && <th className="px-3 py-3">Status</th>}
+        <th className="px-3 py-3">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
         {pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
-          <td className="px-4 py-4 font-bold">{offset + index + 1}</td>
-          <BidNoCell row={row} className="px-4 py-4" />
-          <DateCell value={row.bid_date} className="px-4 py-4" /><DateCell value={row.end_date} className="px-4 py-4" />
-          <td className="max-w-md px-4 py-4 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
-          <CorrigendumCell row={row} className="px-4 py-4" />
-          {representationPage && <td className="px-4 py-4 text-center">
+          <td className="px-3 py-3 font-bold">{offset + index + 1}</td>
+          <BidNoCell row={row} className="px-3 py-3" />
+          <DateCell value={row.bid_date} className="px-3 py-3" /><DateCell value={row.end_date} className="px-3 py-3" />
+          <td className="min-w-48 px-3 py-3 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
+          <CorrigendumCell row={row} className="px-3 py-3" />
+          {representationPage && <td className="px-3 py-3 text-center">
             <button type="button" onClick={() => setViewReasonRow(row)} title="View reason" aria-label={`View reason for ${row.bid_no}`}
               className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
           </td>}
-          {representationPage && <td className="px-4 py-4">
+          {representationPage && <td className="px-3 py-3">
             {/* Checked against the representation Google Sheet. */}
             {row.representation?.filed
-              ? <span className="inline-flex whitespace-nowrap rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200"
+              ? <span className="inline-flex rounded-full bg-sky-50 leading-snug px-2.5 py-1 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200"
                 title={sheetTitle(row.representation)}>Filed, Waiting for Reply</span>
-              : <span className="inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
+              : <span className="inline-flex rounded-full bg-amber-50 leading-snug px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
                 title={sheetTitle(row.representation)}>Representation Not Filed</span>}
           </td>}
-          {!representationPage && <td className="px-4 py-4"><PricingStage stage={row.pricing_stage} /></td>}
-          {!representationPage && row.representation_returned && <td className="px-4 py-4">
+          {!representationPage && <td className="px-3 py-3"><PricingStage stage={row.pricing_stage} /></td>}
+          {!representationPage && row.representation_returned && <td className="px-3 py-3">
             {/* The reply itself is shown only in Post Bid (My Representation). */}
             {row.representation_reply_count
-              ? <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              ? <span className="inline-flex rounded-full bg-emerald-50 leading-snug px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
                 Representation Reply Received
               </span>
-              : <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+              : <span className="inline-flex rounded-full bg-emerald-50 leading-snug px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
                 Sent back by Admin
               </span>}
           </td>}
-          {!representationPage && !row.representation_returned && <td className="px-4 py-4">
+          {!representationPage && !row.representation_returned && <td className="px-3 py-3">
             <button type="button" onClick={() => { setReasonRow(row); setReason(""); setError(""); }} disabled={sending === row.id}
-              className="whitespace-nowrap rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
+              className="rounded-lg bg-indigo-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50">
               {sending === row.id ? "Sending..." : "For Representation"}
             </button>
           </td>}
