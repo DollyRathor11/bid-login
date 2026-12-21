@@ -18,11 +18,6 @@ const dayKey = (value) => {
   if (!date || Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
-const REPLY_FILTERS = [
-  ["all", "All"],
-  ["received", "Reply Received"],
-  ["awaited", "Reply Awaited"],
-];
 const DATE_FIELDS = [
   ["submitted_at", "Submitted On"],
   ["end_date", "End Date"],
@@ -37,7 +32,6 @@ const replyTime = (value) => {
   return new Date(Number(year), Number(month) - 1, Number(day), hours, Number(minute)).getTime();
 };
 const latestReplyTime = (row) => Math.max(0, ...repliedRows(row).map((item) => replyTime(item.reply_published_on) || 1));
-const matchesReply = (row, filter) => filter === "all" || (repliedRows(row).length > 0) === (filter === "received");
 const filterClass = "rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
 
 function RepresentationsModal({ bid, repliesOnly, onClose }) {
@@ -113,7 +107,6 @@ export default function RepresentationBidsPanel() {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState("");
-  const [replyFilter, setReplyFilter] = useState("all");
   const [dateField, setDateField] = useState("submitted_at");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -177,10 +170,10 @@ export default function RepresentationBidsPanel() {
     const day = dayKey(row[dateField]);
     return Boolean(day) && (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
   });
-  const visibleRows = searchedRows.filter((row) => matchesReply(row, replyFilter));
-  const filtersActive = Boolean(search.trim() || dateFrom || dateTo || replyFilter !== "all");
+  const visibleRows = searchedRows;
+  const filtersActive = Boolean(search.trim() || dateFrom || dateTo);
   const changeFilter = (setter) => (event) => { setter(event.target.value); setPage(1); };
-  const clearFilters = () => { setSearch(""); setReplyFilter("all"); setDateFrom(""); setDateTo(""); setPage(1); };
+  const clearFilters = () => { setSearch(""); setDateFrom(""); setDateTo(""); setPage(1); };
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   const allVisibleSelected = pageRows.length > 0 && pageRows.every((row) => selectedIds.has(row.id));
 
@@ -193,16 +186,6 @@ export default function RepresentationBidsPanel() {
         <div className="flex flex-wrap items-center gap-4">
           <h2 className="text-lg font-bold text-slate-900">My Representation</h2>
           <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-            Reply:
-            <select value={replyFilter} onChange={changeFilter(setReplyFilter)} className={filterClass}>
-              {REPLY_FILTERS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label} ({searchedRows.filter((row) => matchesReply(row, value)).length})
-                </option>
-              ))}
-            </select>
-          </label>
           <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
             <select value={dateField} onChange={changeFilter(setDateField)} aria-label="Date to filter by" className={filterClass}>
               {DATE_FIELDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
