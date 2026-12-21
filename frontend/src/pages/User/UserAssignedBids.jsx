@@ -11,6 +11,33 @@ const API_BASE = import.meta.env.VITE_API_URL;
 // "For Representation" from Bid To Be Participated (same table, no button).
 // A bid comes back to Bid To Be Participated, marked, once GeM publishes a
 // reply on it or admin sends it back.
+// Where the bid's pricing stands; the bid leaves this page once admin approves it.
+const STAGE_STYLES = {
+  not_started: "bg-slate-50 text-slate-600 ring-slate-200",
+  draft: "bg-amber-50 text-amber-700 ring-amber-200",
+  analyser: "bg-sky-50 text-sky-700 ring-sky-200",
+  admin: "bg-indigo-50 text-indigo-700 ring-indigo-200",
+  re_analyze: "bg-orange-50 text-orange-700 ring-orange-200",
+  rejected: "bg-red-50 text-red-700 ring-red-200",
+  approved: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+};
+const STAGE_HINTS = {
+  not_started: "No pricing has been made for this bid yet.",
+  draft: "Pricing started but not yet submitted to the Analyser.",
+  analyser: "Pricing submitted; the Analyser is checking it.",
+  admin: "The Analyser has sent the pricing to Admin for approval.",
+  re_analyze: "Admin sent the pricing back to the Analyser.",
+  rejected: "Admin rejected this bid.",
+  approved: "Admin approved the pricing.",
+};
+function PricingStage({ stage }) {
+  const key = stage?.key || "not_started";
+  return <span title={STAGE_HINTS[key]}
+    className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${STAGE_STYLES[key] || STAGE_STYLES.not_started}`}>
+    {stage?.label || "Pricing Not Started"}
+  </span>;
+}
+
 export default function UserAssignedBids({ mode = "participate" }) {
   const representationPage = mode === "representation";
   const [rows, setRows] = useState([]);
@@ -58,7 +85,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
     finally { setSending(null); }
   };
   useEffect(() => { load(); const timer = setInterval(() => document.visibilityState === "visible" && load(), 30000); return () => clearInterval(timer); }, []);
-  const columns = representationPage ? 8 : 7;
+  const columns = 8;
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
@@ -73,6 +100,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
       <thead className="bg-slate-800 text-xs uppercase text-white"><tr>
         <th className="px-4 py-4">S.No.</th><th className="px-4 py-4">Bid No.</th><th className="px-4 py-4">Start Date</th><th className="px-4 py-4">End Date</th><th className="px-4 py-4">Item</th><th className="px-4 py-4">Corrigendum</th>
         {representationPage && <th className="px-4 py-4 text-center">Reason</th>}
+        {!representationPage && <th className="px-4 py-4">Status</th>}
         <th className="px-4 py-4">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
         {visibleRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
@@ -93,6 +121,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
               : <span className="inline-flex whitespace-nowrap rounded-full bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
                 title={sheetTitle(row.representation)}>Representation Not Filed</span>}
           </td>}
+          {!representationPage && <td className="px-4 py-4"><PricingStage stage={row.pricing_stage} /></td>}
           {!representationPage && row.representation_returned && <td className="px-4 py-4">
             {row.representation_replies?.length
               ? <button type="button" onClick={() => setRepliesRow(row)} title="View the reply"

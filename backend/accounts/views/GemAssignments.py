@@ -14,6 +14,7 @@ from ..models import (
     GemBidAssignment, GemBidAssignmentHistory, GemBidOpportunity, GemRepresentationCancellation,
     GemRepresentationResult, User,
 )
+from ..bid_status import BID_REJECTED
 from ..representation_sheet import sheet_rows
 from .Gem import _require_role
 from .GemOpportunityCleanup import delete_expired_bid_opportunities
@@ -80,6 +81,78 @@ def _approved_bid_nos(bid_nos):
             for value in queryset.filter(bid_no__in=wanted).values_list("bid_no", flat=True)
         )
     return approved
+
+
+# Where a bid's pricing stands, for the user's Bid To Be Participated
+# (key, label). A bid stays there until admin approves it.
+PRICING_STAGES = {
+    "not_started": "Pricing Not Started",
+    "draft": "Draft (Not Submitted)",
+    "analyser": "With Analyser",
+    "admin": "With Admin",
+    "re_analyze": "Re-Analyze (With Analyser)",
+    "rejected": "Rejected by Admin",
+    "approved": "Approved",
+}
+
+
+def _review_stage(status, review_status):
+    """Desktop, Workstation and Printer: status plus review_status."""
+    if review_status == "approved":
+        return "approved"
+    if review_status == BID_REJECTED:
+        return "rejected"
+    if status != "complete":
+        return "draft"
+    return {"reviewed": "admin", "re-analyze": "re_analyze"}.get(review_status, "analyser")
+
+
+def _single_status_stage(status):
+    """AIO and Toner keep the whole flow in one status field."""
+    return {
+        "draft": "draft", "submitted": "draft", "complete": "analyser", "analyzed": "admin",
+        "rejected": "re_analyze", "re-analyze": "re_analyze", BID_REJECTED: "rejected",
+        "approved": "approved", "participated": "approved",
+    }.get(status, "draft")
+
+
+def pricing_stages(bid_nos):
+    """{BID NO: stage key} from the product bids made for these bid numbers;
+    with several (bunch bids), the one changed last."""
+    from ..models import DesktopBid, PrinterBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return {}
+    ensure_aio_table()
+    ensure_toner_table()
+    latest = {}
+    sources = (
+        (DesktopBid, lambda bid: _review_stage(bid.status, bid.review_status)),
+        (WorkstationBid, lambda bid: _review_stage(bid.status, bid.review_status)),
+        (PrinterBid, lambda bid: _review_stage(bid.status, bid.review_status)),
+        (AioBid, lambda bid: _single_status_stage(bid.status)),
+        (TonerBid, lambda bid: _single_status_stage(bid.status)),
+    )
+    for model, stage_of in sources:
+        for bid in model.objects.filter(bid_no__in=wanted):
+            key = str(bid.bid_no).strip().upper()
+            changed = getattr(bid, "updated_at", None) or getattr(bid, "created_at", None)
+            stamp = changed.timestamp() if changed else 0
+            if key not in latest or stamp >= latest[key][0]:
+                latest[key] = (stamp, stage_of(bid))
+    return {key: stage for key, (_, stage) in latest.items()}
+
+
+def with_pricing_stage(data_rows):
+    """Adds "pricing_stage" {key, label} to each row."""
+    stages = pricing_stages(row["bid_no"] for row in data_rows)
+    for row in data_rows:
+        key = stages.get(row["bid_no"].strip().upper(), "not_started")
+        row["pricing_stage"] = {"key": key, "label": PRICING_STAGES[key]}
+    return data_rows
 
 
 def user_visible_assignments(user=None):
@@ -372,10 +445,11 @@ def gem_bid_assignments(request):
             sync_my_representation_replies(user)
             rows = [row for row in user_visible_assignments(user)
                     if representation_pending(row) == want_pending]
-            return JsonResponse({
-                "employees": [],
-                "results": with_representation([_assignment_data(row) for row in rows]),
-            })
+            results = with_representation([_assignment_data(row) for row in rows])
+            if not want_pending:
+                # Bid To Be Participated: where each bid's pricing stands.
+                results = with_pricing_stage(results)
+            return JsonResponse({"employees": [], "results": results})
         assignments = GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         if user.role == "user":
             assignments = assignments.filter(assigned_to=user, hidden_for_user=False)

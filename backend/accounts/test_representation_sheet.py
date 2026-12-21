@@ -207,3 +207,23 @@ class CancelledRepresentationTests(SimpleTestCase):
         self.assertEqual(data["cancelled_by"], "admin")
         self.assertEqual(data["bid_date"], "")
         self.assertEqual(data["end_date"], when.isoformat())
+
+
+class PricingStageTests(SimpleTestCase):
+    def test_desktop_workstation_printer_stages(self):
+        from accounts.views.GemAssignments import _review_stage
+        self.assertEqual(_review_stage("draft", "pending"), "draft")
+        self.assertEqual(_review_stage("configured", "pending"), "draft")
+        self.assertEqual(_review_stage("complete", "pending"), "analyser")
+        self.assertEqual(_review_stage("complete", "reviewed"), "admin")
+        self.assertEqual(_review_stage("complete", "re-analyze"), "re_analyze")
+        self.assertEqual(_review_stage("complete", "bid_rejected"), "rejected")
+        self.assertEqual(_review_stage("complete", "approved"), "approved")
+
+    def test_aio_toner_stages(self):
+        from accounts.views.GemAssignments import _single_status_stage
+        self.assertEqual(_single_status_stage("submitted"), "draft")
+        self.assertEqual(_single_status_stage("complete"), "analyser")
+        self.assertEqual(_single_status_stage("analyzed"), "admin")
+        self.assertEqual(_single_status_stage("rejected"), "re_analyze")
+        self.assertEqual(_single_status_stage("bid_rejected"), "rejected")
