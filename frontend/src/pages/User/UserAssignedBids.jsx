@@ -34,14 +34,19 @@ export default function UserAssignedBids({ mode = "participate" }) {
   // Filter by the Status column: Filed / Not Filed on the Representation
   // page, Awaiting Admin Approval or not on Bid To Be Participated.
   const [statusFilter, setStatusFilter] = useState("all");
-  const STATUS_OPTIONS = representationPage
-    ? [["filed", "Filed, Waiting for Reply"], ["not_filed", "Representation Not Filed"]]
-    : [["admin", "Awaiting Admin Approval"], ["not_admin", "Not Sent to Admin"]];
-  const statusOf = (row) => representationPage
-    ? (row.representation?.filed ? "filed" : "not_filed")
-    : (row.pricing_stage?.key === "admin" ? "admin" : "not_admin");
+  // Bid To Be Participated also filters by the Representation column.
+  const STATUS_OPTIONS = representationPage ? [
+    ["filed", "Filed, Waiting for Reply", (row) => row.representation?.filed],
+    ["not_filed", "Representation Not Filed", (row) => !row.representation?.filed],
+  ] : [
+    ["admin", "Awaiting Admin Approval", (row) => row.pricing_stage?.key === "admin"],
+    ["not_admin", "Not Sent to Admin", (row) => row.pricing_stage?.key !== "admin"],
+    ["reply", "Representation Reply Received", (row) => row.representation_returned && row.representation_reply_count > 0],
+    ["sent_back", "Sent back by Admin", (row) => row.representation_returned && !row.representation_reply_count],
+  ];
+  const matchesStatus = (row, value) => Boolean(STATUS_OPTIONS.find(([key]) => key === value)?.[2](row));
   const searchedRows = filterByBidNo(listRows, search);
-  const visibleRows = statusFilter !== "all" ? searchedRows.filter((row) => statusOf(row) === statusFilter) : searchedRows;
+  const visibleRows = statusFilter !== "all" ? searchedRows.filter((row) => matchesStatus(row, statusFilter)) : searchedRows;
   const [page, setPage] = useState(1);
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   useEffect(() => { setPage(1); }, [bunchOnly]);
@@ -96,7 +101,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
             className="rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
             <option value="all">All ({searchedRows.length})</option>
             {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>
-              {label} ({searchedRows.filter((row) => statusOf(row) === value).length})
+              {label} ({searchedRows.filter((row) => matchesStatus(row, value)).length})
             </option>)}
           </select>
         </label>
