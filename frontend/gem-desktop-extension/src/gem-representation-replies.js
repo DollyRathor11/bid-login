@@ -345,6 +345,18 @@
   }
   const NOTHING_PUBLISHED = /no\s+(?:details|data|records?|representations?)\s+(?:available|found)/i;
 
+  // GeM's link runs view_representation_modal(<id>), which loads
+  // /publish-representations/<id> into the popup. For some bids GeM's page
+  // fails to put the loaded replies into the popup (it stays empty); the
+  // replies are then read from that address directly.
+  function publishedRepresentationsUrl(link) {
+    for (let node = link, level = 0; node?.getAttribute && level < 4; node = node.parentElement, level += 1) {
+      const match = String(node.getAttribute("onclick") || "").match(/view_representation_modal\(\s*['"]?(\d+)/);
+      if (match) return new URL(`/publish-representations/${match[1]}`, location.href).href;
+    }
+    return "";
+  }
+
   // For the status line when the replies table is not found.
   function popupSummary() {
     const modals = openModals();
@@ -429,8 +441,15 @@
     if (found === "nothing") found = await waitFor(() => replyTable(bidNo), 1000);
     if (!found) {
       const detail = `${popupSummary()}; link: ${linkSummary(link)}`;
+      const nothing = newNothing();
       await closeModals();
-      return { outcome: newNothing() ? "no_reply" : "no_table", detail };
+      const url = !nothing && publishedRepresentationsUrl(link);
+      if (url) {
+        const direct = await repliesFromWindow({ url }, bidNo);
+        if (direct.outcome !== "no_table") return direct;
+        return { outcome: "no_table", detail: `${detail}; ${direct.detail}` };
+      }
+      return { outcome: nothing ? "no_reply" : "no_table", detail };
     }
     for (const more of [...found.scope.querySelectorAll("a, span, button")]) {
       if (visible(more) && /^read\s+more$/i.test(nodeText(more))) more.click();
