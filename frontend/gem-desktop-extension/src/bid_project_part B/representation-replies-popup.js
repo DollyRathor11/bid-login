@@ -23,7 +23,29 @@
     output.textContent = `${sync.message || sync.status}${details}`;
   }
 
-  const refresh = () => chrome.storage.local.get(STATE_KEY, (stored) => render(stored[STATE_KEY]));
+  const AUTO_KEY = "gemRepresentationReplyAuto";
+  const AUTO_LAST_KEY = "gemRepresentationReplyAutoLast";
+  const autoBox = document.getElementById("replies-auto");
+  const autoLast = document.getElementById("replies-auto-last");
+
+  function renderAuto(stored) {
+    autoBox.checked = stored[AUTO_KEY] !== false;
+    const last = stored[AUTO_LAST_KEY];
+    if (!autoBox.checked) autoLast.textContent = "Auto scan is off.";
+    else if (last?.at) {
+      const time = new Date(last.at).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" });
+      autoLast.textContent = `Last auto check ${time}: ${last.message}`;
+    } else autoLast.textContent = "Auto scan is on: first check within a few minutes, then every hour.";
+  }
+
+  autoBox.addEventListener("change", () => {
+    chrome.storage.local.set({ [AUTO_KEY]: autoBox.checked }, refresh);
+  });
+
+  const refresh = () => chrome.storage.local.get([STATE_KEY, AUTO_KEY, AUTO_LAST_KEY], (stored) => {
+    render(stored[STATE_KEY]);
+    renderAuto(stored);
+  });
 
   startButton.addEventListener("click", () => {
     startButton.disabled = true;

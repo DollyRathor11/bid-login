@@ -102,3 +102,28 @@ class HourlyReadTests(SimpleTestCase):
         self.assertEqual(sheet._cache["rows"], {"GEM/2026/B/1": {}})
         self.assertFalse(sheet._cache["ok"])
         self.assertLess(sheet._cache["next_read_at"] - time.time(), 301)
+
+
+class FiledStatusOnBidsTests(SimpleTestCase):
+    """A bid is filed when the sheet says so on any tab, or when GeM's My
+    Representations shows a representation for it."""
+
+    def rows(self, sheet_rows, on_gem):
+        from .views import GemAssignments
+        data = [{"bid_no": bid_no, "representation_marked": True, "representation_replies": []}
+                for bid_no in ("GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3")]
+        with patch.object(GemAssignments, "sheet_rows", return_value=(sheet_rows, True)), \
+                patch.object(GemAssignments, "gem_filed_bid_nos", return_value=on_gem):
+            return {row["bid_no"]: row["representation"] for row in GemAssignments.with_representation(data)}
+
+    def test_sheet_or_gem_makes_a_bid_filed(self):
+        result = self.rows(
+            {"GEM/2026/B/1": {"filed": True, "status": "Filed 19-12-2026", "tab": "Desktop 17-19Dec"},
+             "GEM/2026/B/2": {"filed": False, "status": "Not filed - no restrictive ATC", "tab": "Older"}},
+            {"GEM/2026/B/3"},
+        )
+        self.assertTrue(result["GEM/2026/B/1"]["filed"])
+        self.assertEqual(result["GEM/2026/B/1"]["sheet_tab"], "Desktop 17-19Dec")
+        self.assertFalse(result["GEM/2026/B/2"]["filed"])
+        self.assertTrue(result["GEM/2026/B/3"]["filed"])
+        self.assertEqual(result["GEM/2026/B/3"]["sheet_status"], "Filed: found in GeM My Representations")
