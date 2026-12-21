@@ -93,6 +93,51 @@ def _representation_data(result):
     }
 
 
+def replied_assignment_rows(skip_bid_nos, product_type=""):
+    """Bids whose GeM replies the hourly reply scan saved on the assignment
+    but which are not in My Representation (filed from another GeM login),
+    shaped like My Representation rows. Read-only: "from_replies" rows have
+    no delete. Ended bids are left out, as My Representation drops them."""
+    skip = {str(bid_no or "").strip().upper() for bid_no in skip_bid_nos}
+    queryset = (
+        GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False)
+        .exclude(status="skipped")
+        .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now()))
+    )
+    if product_type:
+        queryset = queryset.filter(opportunity__product_type=product_type)
+    best = {}
+    for row in queryset:
+        replies = [item for item in row.representation_replies or [] if isinstance(item, dict) and item.get("reply")]
+        key = row.opportunity.bid_no.strip().upper()
+        if replies and key not in skip and len(replies) > len(best.get(key, (None, []))[1]):
+            best[key] = (row, replies)
+    results = []
+    for row, replies in best.values():
+        opportunity = row.opportunity
+        results.append({
+            "id": f"reply-{row.id}",
+            "from_replies": True,
+            "bid_no": opportunity.bid_no,
+            "product_type": opportunity.product_type,
+            "item_name": opportunity.product_name,
+            "quantity": None,
+            "department": opportunity.department,
+            "start_date": opportunity.bid_date.isoformat() if opportunity.bid_date else "",
+            "end_date": opportunity.end_date.isoformat() if opportunity.end_date else "",
+            "representations": [{
+                "bid_section": item.get("section", ""),
+                "representation": item.get("query", ""),
+                "reply": item.get("reply", ""),
+                "reply_published_on": item.get("published_on", ""),
+            } for item in replies],
+            "submitted_at": row.representation_marked_at.isoformat(),
+            "last_synced_at": (row.representation_returned_at or row.representation_marked_at).isoformat(),
+        })
+    return results
+
+
 def _clean_rows(value):
     """Rows of the My Representations table, with blank rows dropped."""
     rows = []
@@ -218,12 +263,15 @@ def gem_representation_results(request):
                 item.bid_no for item in scope if _has_pending_reply(item.representations)
             ]})
         product_type = request.GET.get("product", "").strip().lower()
-        if product_type in dict(GemBidResult.PRODUCT_CHOICES):
+        if product_type not in dict(GemBidResult.PRODUCT_CHOICES):
+            product_type = ""
+        if product_type:
             scope = scope.filter(product_type=product_type)
-        return JsonResponse({
-            "summary": {"total": scope.count()},
-            "results": [_representation_data(item) for item in scope[:2000]],
-        })
+        results = [_representation_data(item) for item in scope[:2000]]
+        # Plus every bid with a GeM reply filed from another GeM login.
+        results += replied_assignment_rows(
+            GemRepresentationResult.objects.values_list("bid_no", flat=True), product_type)
+        return JsonResponse({"summary": {"total": len(results)}, "results": results})
 
     try:
         body = json.loads(request.body or "{}")
