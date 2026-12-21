@@ -31,11 +31,17 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const bunchOnly = params.get("product") === "bunch";
   const [search, setSearch] = useState("");
   const listRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
-  // Representation page: filter by Filed / Not Filed (the Status column).
+  // Filter by the Status column: Filed / Not Filed on the Representation
+  // page, Awaiting Admin Approval or not on Bid To Be Participated.
   const [statusFilter, setStatusFilter] = useState("all");
-  const statusOf = (row) => (row.representation?.filed ? "filed" : "not_filed");
+  const STATUS_OPTIONS = representationPage
+    ? [["filed", "Filed, Waiting for Reply"], ["not_filed", "Representation Not Filed"]]
+    : [["admin", "Awaiting Admin Approval"], ["not_admin", "Not Sent to Admin"]];
+  const statusOf = (row) => representationPage
+    ? (row.representation?.filed ? "filed" : "not_filed")
+    : (row.pricing_stage?.key === "admin" ? "admin" : "not_admin");
   const searchedRows = filterByBidNo(listRows, search);
-  const visibleRows = representationPage && statusFilter !== "all" ? searchedRows.filter((row) => statusOf(row) === statusFilter) : searchedRows;
+  const visibleRows = statusFilter !== "all" ? searchedRows.filter((row) => statusOf(row) === statusFilter) : searchedRows;
   const [page, setPage] = useState(1);
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   useEffect(() => { setPage(1); }, [bunchOnly]);
@@ -84,15 +90,16 @@ export default function UserAssignedBids({ mode = "participate" }) {
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
-        {representationPage && <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+        <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
           Status:
           <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
             className="rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
             <option value="all">All ({searchedRows.length})</option>
-            <option value="filed">Filed, Waiting for Reply ({searchedRows.filter((row) => statusOf(row) === "filed").length})</option>
-            <option value="not_filed">Representation Not Filed ({searchedRows.filter((row) => statusOf(row) === "not_filed").length})</option>
+            {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>
+              {label} ({searchedRows.filter((row) => statusOf(row) === value).length})
+            </option>)}
           </select>
-        </label>}
+        </label>
       </div>
     </div>
     {error && <div className="m-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
