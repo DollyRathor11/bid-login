@@ -13,7 +13,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
-from .GemAssignments import reply_pending_bid_nos, save_published_replies
+from .GemAssignments import reply_pending_bid_nos, save_published_replies, sync_my_representation_replies
 from .GemResults import _parse_datetime
 
 
@@ -255,7 +255,9 @@ def gem_representation_results(request):
         return JsonResponse(save_published_replies(body.get("results", []), user))
 
     if isinstance(body, dict) and body.get("action") == "replies":
-        return _save_replies(body)
+        response = _save_replies(body)
+        sync_my_representation_replies(user)
+        return response
 
     rows = body.get("results", body if isinstance(body, list) else [])
     if not isinstance(rows, list):
@@ -296,6 +298,7 @@ def gem_representation_results(request):
             saved.append(result.bid_no)
             created += int(was_created)
             updated += int(not was_created)
+    sync_my_representation_replies(user)
     return JsonResponse({
         "saved": len(saved),
         "created": created,

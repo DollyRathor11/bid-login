@@ -282,6 +282,40 @@ def save_published_replies(results, changed_by):
     return {"replies": saved, "bid_numbers": bids, "missing": missing}
 
 
+def sync_my_representation_replies(changed_by):
+    """A reply the My Representation scan saved (Post Bid > My Representation)
+    also reaches the user: the waiting marked bid gets the replies and goes
+    back to its user's Bid To Be Participated, as with the reply scan.
+    Returns how many bids got a reply."""
+    pending = list(
+        GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False, representation_returned_at__isnull=True)
+        .exclude(status="skipped")
+    )
+    keys = {row.opportunity.bid_no.strip().upper() for row in pending}
+    if not keys:
+        return 0
+    query = Q()
+    for key in keys:
+        query |= Q(bid_no__iexact=key)
+    results = []
+    for result in GemRepresentationResult.objects.filter(query):
+        rows = [row for row in result.representations or []
+                if isinstance(row, dict) and str(row.get("reply", "")).strip()]
+        if not rows:
+            continue
+        results.append({
+            "bid_no": result.bid_no,
+            "published_on": next((str(row.get("reply_published_on", "")) for row in rows
+                                  if row.get("reply_published_on")), ""),
+            "rows": [{"section": row.get("bid_section", ""), "query": row.get("representation", ""),
+                      "reply": row.get("reply", "")} for row in rows],
+        })
+    if not results:
+        return 0
+    return len(save_published_replies(results, changed_by)["bid_numbers"])
+
+
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def gem_bid_assignments(request):
@@ -295,6 +329,7 @@ def gem_bid_assignments(request):
             # Participated and shows on their Representation page instead
             # (?representation=1) until a reply comes or admin sends it back.
             want_pending = request.GET.get("representation") == "1"
+            sync_my_representation_replies(user)
             rows = [row for row in user_visible_assignments(user)
                     if representation_pending(row) == want_pending]
             return JsonResponse({
@@ -530,6 +565,7 @@ def admin_representation_bids(request):
     user, error = _require_role(request, {"admin", "management"})
     if error:
         return error
+    sync_my_representation_replies(user)
     queryset = GemBidAssignment.objects.filter(
         **{"hidden_for_admin" if user.role == "admin" else "hidden_for_management": False}
     )
