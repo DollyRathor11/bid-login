@@ -238,12 +238,11 @@ export default function RepresentationBidsPanel() {
         <thead className="bg-slate-800 text-[11px] uppercase tracking-wider text-white">
           <tr>
             <th className="w-[5%] px-2 py-3">S.No.</th>
-            <th className="w-[16%] px-2 py-3">Bid No.</th>
-            <th className="w-[14%] px-2 py-3">Department Name And Address</th>
-            <th className="w-[14%] px-2 py-3">Items</th>
+            <th className="w-[20%] px-2 py-3">Bid No.</th>
+            <th className="w-[19%] px-2 py-3">Department Name And Address</th>
+            <th className="w-[19%] px-2 py-3">Items</th>
             <th className="w-[8%] px-2 py-3">End Date</th>
             <th className="w-[9%] px-2 py-3">Submitted On</th>
-            <th className="w-[15%] px-2 py-3">Representations</th>
             <th className="w-[8%] px-2 py-3">Reply</th>
             <th className="w-[11%] px-2 py-3 text-center">
               <div className="flex items-center justify-center gap-3">
@@ -272,22 +271,6 @@ export default function RepresentationBidsPanel() {
               <td className="px-2 py-3 text-sm font-medium text-gray-800">{row.item_name || "-"}</td>
               <td className="px-2 py-3 text-sm text-gray-700">{formatDate(row.end_date)}</td>
               <td className="px-2 py-3 text-sm text-gray-700">{formatDateTime(row.submitted_at)}</td>
-              <td className="px-2 py-3">
-                <button
-                  type="button"
-                  onClick={() => { setShowReplies(false); setSelected(row); }}
-                  className="inline-flex flex-wrap items-center gap-2 text-left text-sm font-bold text-sky-700 hover:text-sky-900"
-                  aria-label={`View ${(row.representations || []).length} representations for bid ${row.bid_no}`}
-                >
-                  <span>Representation</span>
-                  <span className="relative inline-flex shrink-0 pr-1.5 pt-1.5">
-                    <FaEye className="text-lg text-blue-600" aria-hidden="true" />
-                    <span className="absolute right-[-3px] top-[-3px] flex h-4 min-w-4 items-center justify-center rounded-full bg-green-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
-                      {(row.representations || []).length}
-                    </span>
-                  </span>
-                </button>
-              </td>
               <td className="px-2 py-3">
                 {repliedRows(row).length > 0 ? (
                   <button
@@ -335,10 +318,10 @@ export default function RepresentationBidsPanel() {
             </tr>
           ))}
           {rows.length > 0 && visibleRows.length === 0 && (
-            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">No bid matches these filters.</td></tr>
+            <tr><td colSpan="8" className="py-16 text-center text-sm text-gray-500">No bid matches these filters.</td></tr>
           )}
           {rows.length === 0 && (
-            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">
+            <tr><td colSpan="8" className="py-16 text-center text-sm text-gray-500">
               No representations yet. Log in to GeM with the Representation ID and click My Representation in the extension.
             </td></tr>
           )}
