@@ -43,8 +43,6 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [reason, setReason] = useState("");
   // Representation page: the bid whose reason is open in the popup.
   const [viewReasonRow, setViewReasonRow] = useState(null);
-  // Bid To Be Participated: the bid whose GeM replies are open in the popup.
-  const [repliesRow, setRepliesRow] = useState(null);
   const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
   const load = async () => {
     try {
@@ -114,11 +112,11 @@ export default function UserAssignedBids({ mode = "participate" }) {
           </td>}
           {!representationPage && <td className="px-4 py-4"><PricingStage stage={row.pricing_stage} /></td>}
           {!representationPage && row.representation_returned && <td className="px-4 py-4">
-            {row.representation_replies?.length
-              ? <button type="button" onClick={() => setRepliesRow(row)} title="View the reply"
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 hover:bg-emerald-100">
-                <FaEye /> Representation Reply Received
-              </button>
+            {/* The reply itself is shown only in Post Bid (My Representation). */}
+            {row.representation_reply_count
+              ? <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
+                Representation Reply Received
+              </span>
               : <span className="inline-flex whitespace-nowrap rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">
                 Sent back by Admin
               </span>}
@@ -138,33 +136,6 @@ export default function UserAssignedBids({ mode = "participate" }) {
       </tbody>
     </table></div>
     <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
-    {repliesRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setRepliesRow(null)}>
-      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-slate-900">Representation Reply</h3>
-            <p className="mt-1 break-all text-xs text-slate-500">
-              Bid {repliesRow.bid_no} · {repliesRow.representation_replies.length} {repliesRow.representation_replies.length === 1 ? "reply" : "replies"}
-            </p>
-          </div>
-          <button type="button" onClick={() => setRepliesRow(null)} className="font-bold text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
-        </div>
-        <div className="mt-4 overflow-y-auto">
-          <table className="w-full table-fixed border-collapse text-left text-sm">
-            <thead className="sticky top-0 bg-slate-100 text-xs font-semibold uppercase text-slate-600"><tr>
-              <th className="w-12 px-3 py-2">#</th><th className="px-3 py-2">Reply</th><th className="w-40 px-3 py-2">Published on GeM</th>
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {repliesRow.representation_replies.map((item, index) => <tr key={index} className="align-top">
-                <td className="px-3 py-2 text-slate-500">{index + 1}</td>
-                <td className="whitespace-pre-wrap break-words px-3 py-2 font-medium text-slate-900">{item.reply}</td>
-                <td className="px-3 py-2 text-xs text-slate-500">{item.published_on || "—"}</td>
-              </tr>)}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>}
     {viewReasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setViewReasonRow(null)}>
       <div className="w-full max-w-lg rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
