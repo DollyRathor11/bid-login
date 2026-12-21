@@ -190,6 +190,7 @@ def with_representation(data_rows):
             "filed": bool(sheet_row.get("filed")),
             "in_sheet": bool(sheet_row),
             "sheet_status": sheet_row.get("status", ""),
+            "sheet_tab": sheet_row.get("tab", ""),
             "sheet_read": sheet_ok,
             "replies": len(row.get("representation_replies") or []),
         }

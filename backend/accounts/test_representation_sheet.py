@@ -1,0 +1,104 @@
+import json
+import tempfile
+import time
+from pathlib import Path
+from unittest.mock import patch
+
+from django.test import SimpleTestCase
+
+from . import representation_sheet as sheet
+
+HEADER = ["Bid No", "Bid Date", "Restrictive issues (DPIIT para)", "Representation status"]
+
+
+class FiledStatusTests(SimpleTestCase):
+    def test_filed_statuses(self):
+        for status in ("Filed 19-12-2026 (section Terms and Conditions)", "Filed on GeM 12-12-2026",
+                       "Open - FILED on GeM 02-12-2026 ~10:20 AM", "Open \u2013 FILED on GeM 02-12-2026",
+                       "Already filed (earlier run) - skipped", "Already filed (see earlier tab)",
+                       "Not filed - already filed earlier (My Representations)"):
+            self.assertTrue(sheet.is_filed(status), status)
+
+    def test_not_filed_statuses(self):
+        for status in ("", "Not filed - bunch bid (excluded)", "Not filed - no restrictive ATC",
+                       "Drafted - awaiting approval (not filed)", "Drafted - awaiting approval (not yet filed)",
+                       "Not drafted", "Open - not drafted (no grounds)",
+                       "Not filed - representation window closed"):
+            self.assertFalse(sheet.is_filed(status), status)
+
+
+class ParseTabsTests(SimpleTestCase):
+    def test_reads_every_tab(self):
+        rows = sheet.parse_tabs([
+            ("Representation-open", [HEADER, ["GEM/2026/B/1", "", "", "Open - not drafted"]]),
+            ("Desktop 17-19Dec", [HEADER, [" gem/2026/b/2 ", "", "Brand named", "Filed 19-12-2026"]]),
+            ("Bunch bids", [["Bid No", "Item 1"], ["GEM/2026/B/3", "Desktop"]]),
+            ("Notes", [["no header here"], ["GEM/2026/B/4"]]),
+        ])
+        self.assertEqual(set(rows), {"GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3"})
+        self.assertEqual(rows["GEM/2026/B/2"], {"status": "Filed 19-12-2026", "issues": "Brand named",
+                                                "filed": True, "tab": "Desktop 17-19Dec"})
+        self.assertEqual(rows["GEM/2026/B/3"]["status"], "")
+
+    def test_filed_tab_wins_over_other_tabs(self):
+        rows = sheet.parse_tabs([
+            ("AIO+Desktop 18-20Dec", [HEADER, ["GEM/2026/B/9", "", "", "Drafted - awaiting approval (not filed)"]]),
+            ("AIO 18-19Dec FILED", [HEADER, ["GEM/2026/B/9", "", "", "Filed 20-12-2026 06:20 PM"]]),
+            ("Older", [HEADER, ["GEM/2026/B/9", "", "", "Not filed - no restrictive ATC"]]),
+        ])
+        self.assertTrue(rows["GEM/2026/B/9"]["filed"])
+        self.assertEqual(rows["GEM/2026/B/9"]["tab"], "AIO 18-19Dec FILED")
+
+    def test_first_tab_with_a_status_wins_when_none_filed(self):
+        rows = sheet.parse_tabs([
+            ("All desktop bids", [["Bid No", "Item"], ["GEM/2026/B/5", "Desktop"]]),
+            ("Newer", [HEADER, ["GEM/2026/B/5", "", "", "Not filed - bunch bid (excluded)"]]),
+            ("Older", [HEADER, ["GEM/2026/B/5", "", "", "Not drafted"]]),
+        ])
+        self.assertEqual(rows["GEM/2026/B/5"]["tab"], "Newer")
+
+
+class HourlyReadTests(SimpleTestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        patches = [
+            patch.object(sheet, "CACHE_FILE", str(Path(self.folder.name) / "cache.json")),
+            patch.dict(sheet._cache, {"rows": {}, "read_at": 0.0, "ok": False, "next_read_at": 0.0}),
+        ]
+        for item in patches:
+            item.start()
+            self.addCleanup(item.stop)
+
+    def test_first_read_waits_then_rows_are_kept_for_an_hour(self):
+        with patch.object(sheet, "_fetch", return_value=b"x") as fetch, \
+                patch.object(sheet, "parse_workbook", return_value={"GEM/2026/B/1": {"filed": True}}):
+            self.assertEqual(sheet.sheet_rows(), ({"GEM/2026/B/1": {"filed": True}}, True))
+            sheet.sheet_rows()
+        self.assertEqual(fetch.call_count, 1)
+        saved = json.loads(Path(sheet.CACHE_FILE).read_text(encoding="utf-8"))
+        self.assertAlmostEqual(saved["next_read_at"] - saved["read_at"], 3600)
+
+    def test_after_an_hour_old_rows_are_shown_and_a_read_runs_in_background(self):
+        sheet._cache.update(rows={"GEM/2026/B/1": {}}, read_at=time.time() - 4000, ok=True,
+                            next_read_at=time.time() - 400)
+        with patch.object(sheet, "_refresh_in_background") as background, patch.object(sheet, "refresh") as now:
+            self.assertEqual(sheet.sheet_rows(), ({"GEM/2026/B/1": {}}, True))
+        background.assert_called_once()
+        now.assert_not_called()
+
+    def test_a_newer_read_by_another_worker_is_used(self):
+        sheet._cache.update(rows={"OLD": {}}, read_at=1.0, ok=True, next_read_at=2.0)
+        Path(sheet.CACHE_FILE).write_text(json.dumps({"rows": {"NEW": {}}, "read_at": time.time(), "ok": True,
+                                                     "next_read_at": time.time() + 3600}), encoding="utf-8")
+        with patch.object(sheet, "_refresh_in_background") as background:
+            self.assertEqual(sheet.sheet_rows(), ({"NEW": {}}, True))
+        background.assert_not_called()
+
+    def test_failed_read_keeps_last_rows_and_retries_soon(self):
+        sheet._cache.update(rows={"GEM/2026/B/1": {}}, read_at=1.0, ok=True, next_read_at=2.0)
+        with patch.object(sheet, "_fetch", side_effect=OSError("down")):
+            self.assertFalse(sheet.refresh())
+        self.assertEqual(sheet._cache["rows"], {"GEM/2026/B/1": {}})
+        self.assertFalse(sheet._cache["ok"])
+        self.assertLess(sheet._cache["next_read_at"] - time.time(), 301)

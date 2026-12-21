@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { FaEye } from "react-icons/fa";
+import { sheetTitle } from "../../utils/representationSheet";
 import { displayProductName } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
@@ -140,8 +141,8 @@ export default function RepresentationBids({ product: productProp = "", embedded
                 <DateCell value={row.representation_marked_at} className="px-2 py-3" />
                 <td className="px-2 py-3">
                   {row.representation?.filed
-                    ? <span className={`${chip} bg-sky-50 text-sky-700 ring-sky-200`} title={row.representation.sheet_status}>Filed, waiting for reply</span>
-                    : <span className={`${chip} bg-amber-50 text-amber-700 ring-amber-200`} title={row.representation?.sheet_status || "Not in the representation sheet yet"}>Not filed yet</span>}
+                    ? <span className={`${chip} bg-sky-50 text-sky-700 ring-sky-200`} title={sheetTitle(row.representation)}>Filed, waiting for reply</span>
+                    : <span className={`${chip} bg-amber-50 text-amber-700 ring-amber-200`} title={sheetTitle(row.representation)}>Not filed yet</span>}
                 </td>
                 <td className="px-2 py-3 text-center">
                   <button type="button" onClick={() => setReasonRow(row)} title={row.representation_reason ? "View reason" : "No reason given"} aria-label={`View reason for ${row.bid_no}`}
