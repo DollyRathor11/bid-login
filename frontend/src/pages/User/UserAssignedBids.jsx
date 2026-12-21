@@ -31,7 +31,11 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const bunchOnly = params.get("product") === "bunch";
   const [search, setSearch] = useState("");
   const listRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
-  const visibleRows = filterByBidNo(listRows, search);
+  // Representation page: filter by Filed / Not Filed (the Status column).
+  const [statusFilter, setStatusFilter] = useState("all");
+  const statusOf = (row) => (row.representation?.filed ? "filed" : "not_filed");
+  const searchedRows = filterByBidNo(listRows, search);
+  const visibleRows = representationPage && statusFilter !== "all" ? searchedRows.filter((row) => statusOf(row) === statusFilter) : searchedRows;
   const [page, setPage] = useState(1);
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   useEffect(() => { setPage(1); }, [bunchOnly]);
@@ -78,7 +82,18 @@ export default function UserAssignedBids({ mode = "participate" }) {
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
-      <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} className="mt-3" />
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+        {representationPage && <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          Status:
+          <select value={statusFilter} onChange={(event) => { setStatusFilter(event.target.value); setPage(1); }}
+            className="rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
+            <option value="all">All ({searchedRows.length})</option>
+            <option value="filed">Filed, Waiting for Reply ({searchedRows.filter((row) => statusOf(row) === "filed").length})</option>
+            <option value="not_filed">Representation Not Filed ({searchedRows.filter((row) => statusOf(row) === "not_filed").length})</option>
+          </select>
+        </label>}
+      </div>
     </div>
     {error && <div className="m-5 border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
     {notice && <div className="m-5 flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">
@@ -129,7 +144,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
           </td>}
         </tr>)}
         {!visibleRows.length && <tr><td colSpan={columns} className="py-16 text-center text-gray-500">
-          {search.trim() && listRows.length ? "No bids match this bid number." : representationPage
+          {listRows.length && (search.trim() || statusFilter !== "all") ? "No bids match these filters." : representationPage
             ? "No bids sent for representation yet."
             : bunchOnly ? "No bunch bids have been assigned to you." : "No bids have been assigned to you yet."}
         </td></tr>}
