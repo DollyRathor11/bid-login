@@ -23,7 +23,8 @@ const matches = (row, filter) => filter === "all" || Boolean(row.representation?
 // Admin sends a bid back to the bidder's Bid To Be Participated or rejects it.
 // Also the "Representation Bid" tab of each product's approval page
 // (product given, embedded: no card frame).
-export default function RepresentationBids({ product: productProp = "", embedded = false }) {
+// search: given by a page that already has its own search box above this list.
+export default function RepresentationBids({ product: productProp = "", embedded = false, search: outerSearch }) {
   const [searchParams] = useSearchParams();
   const product = productProp || searchParams.get("product") || "all";
   const user = searchParams.get("user") || "";
@@ -85,19 +86,19 @@ export default function RepresentationBids({ product: productProp = "", embedded
   }, [product, user]);
 
   const filteredRows = rows.filter((row) => matches(row, filter));
-  const searchedRows = filterByBidNo(filteredRows, search);
+  const searchedRows = filterByBidNo(filteredRows, outerSearch ?? search);
   const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
 
   return (
     <div className={embedded ? "bg-white" : "rounded-2xl bg-white p-6 shadow-sm"}>
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-xl font-bold text-slate-800">
-            {embedded ? "Representation Bid" : "Marked for Representation"}{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
-          </h2>
+          {!embedded && <h2 className="text-xl font-bold text-slate-800">
+            Marked for Representation{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
+          </h2>}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+          {outerSearch === undefined && <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />}
           <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
             Status:
             <select value={filter} onChange={(event) => { setFilter(event.target.value); setPage(1); }}

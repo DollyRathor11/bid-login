@@ -161,7 +161,7 @@ export default function AllBidsApproval() {
     <div role="tablist" aria-label="Bid approval status" className="flex gap-2 overflow-x-auto bg-slate-50 px-5 pt-3">
       {TABS.map(tab => <button type="button" role="tab" aria-selected={activeTab.key === tab.key} key={tab.key} onClick={() => { const next = new URLSearchParams(params); next.set("status", tab.key); setParams(next); setPage(1); }} className={`whitespace-nowrap border-b-2 px-5 py-4 text-sm font-semibold ${activeTab.key === tab.key ? `rounded-t-xl border-current bg-white shadow-sm ${tab.color}` : "border-transparent text-slate-500 hover:bg-white"}`}><span aria-hidden="true" className="mr-2">{tab.icon}</span>{tab.label}</button>)}
     </div>
-    {activeTab.key === "representation" ? <div className="p-5"><RepresentationBids embedded product={productFilter === "printer" ? "printer,a3_mfp" : productFilter} /></div> : <>
+    {activeTab.key === "representation" ? <div className="p-5"><RepresentationBids embedded search={search} product={productFilter === "printer" ? "printer,a3_mfp" : productFilter} /></div> : <>
     {error && <div role="alert" className="m-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
     {documentError && <div role="alert" className="m-5 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{documentError}</div>}
     <div className="overflow-x-auto">
