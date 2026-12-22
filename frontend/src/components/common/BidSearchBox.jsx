@@ -13,6 +13,21 @@ export function filterByBidNo(rows, search, getBidNo = (row) => row?.bid_no ?? r
   return rows.filter((row) => bidSearchKey(getBidNo(row)).includes(key));
 }
 
+// The model numbers a row carries: its own (product lists) or the ones
+// priced for its bid (Post Bid lists get "model_numbers" from the server).
+const rowModels = (row) => [row?.model_number, row?.model, ...(Array.isArray(row?.model_numbers) ? row.model_numbers : [])];
+
+// Like filterByBidNo, but a row also matches when one of its model numbers
+// contains the search ("ultra 7-265" finds "ULTRA7-265").
+export function filterByBidOrModel(rows, search, getBidNo = (row) => row?.bid_no ?? row?.bidNo ?? row?.bid_number) {
+  const key = bidSearchKey(search);
+  if (!key) return rows;
+  return rows.filter((row) => bidSearchKey(getBidNo(row)).includes(key)
+    || rowModels(row).some((model) => bidSearchKey(model).includes(key)));
+}
+
+export const BID_OR_MODEL_PLACEHOLDER = "Search bid no. or model no.";
+
 // The "Search bid no." box with a Search button, used on every bid list.
 // The list filters when Search (or Enter) is pressed; clearing the box shows
 // every bid again at once.

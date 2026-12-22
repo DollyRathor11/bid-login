@@ -11,6 +11,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..models import DesktopBid, GemBidEvaluationHistory, GemBidResult
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
 
 
 FINAL_STATUS_WORDS = ("disqualified", "qualified", "awarded", "cancelled", "closed")
@@ -102,7 +103,7 @@ def gem_bid_results(request):
                 "rate": round((disqualified / total * 100), 1) if total else 0,
                 "action_needed": urgent,
             },
-            "results": [_result_data(item) for item in results[:2000]],
+            "results": with_model_numbers([_result_data(item) for item in results[:2000]]),
         })
 
     if request.method == "DELETE":
