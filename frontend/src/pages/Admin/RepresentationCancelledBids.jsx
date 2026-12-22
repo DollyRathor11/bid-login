@@ -73,13 +73,13 @@ export default function RepresentationCancelledBids() {
       </div>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
       {notice && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{notice}</p>}
-      <div className="rounded-xl border border-slate-200">
+      <div className="overflow-hidden rounded-xl border border-slate-200">
         <table className="w-full table-fixed divide-y divide-slate-200">
           <colgroup>
-            <col className="w-[6%]" /><col className="w-[19%]" /><col className="w-[12%]" /><col className="w-[25%]" />
-            <col className="w-[12%]" /><col className="w-[12%]" /><col className="w-[6%]" /><col className="w-[8%]" />
+            <col className="w-[6%]" /><col className="w-[18%]" /><col className="w-[12%]" /><col className="w-[22%]" />
+            <col className="w-[11%]" /><col className="w-[13%]" /><col className="w-[7%]" /><col className="w-[11%]" />
           </colgroup>
-          <thead className="bg-slate-800 text-xs font-bold uppercase tracking-wide text-white">
+          <thead className="bg-slate-800 text-xs font-bold uppercase tracking-wide text-white [&_th]:whitespace-nowrap">
             <tr>
               <th className="px-4 py-3 text-left">S.No.</th>
               <th className="px-4 py-3 text-left">Bid No.</th>
@@ -114,10 +114,10 @@ export default function RepresentationCancelledBids() {
                     title="View the cancel reason" aria-label={`View cancel reason for ${row.bid_no}`}
                     className="inline-flex rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-800"><FaEye /></button>
                 </td>
-                <td className="px-4 py-3 text-center">
+                <td className="px-2 py-3 text-center">
                   <button type="button" onClick={() => revive(row)} disabled={reviving === row.id}
                     title="Send this bid back to admin in Representation Bids" aria-label={`Revive ${row.bid_no}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
                     <FaUndo aria-hidden="true" /> {reviving === row.id ? "..." : "Revive"}
                   </button>
                 </td>
