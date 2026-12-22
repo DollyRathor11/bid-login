@@ -715,13 +715,66 @@ def _cancellation_data(row):
     }
 
 
-@require_http_methods(["GET"])
+def revive_cancelled_bid(cancellation, revived_by):
+    """Revival: undoes Cancel Bid. The bid is live again and assigned to the
+    same user, marked for representation at the same time with the same
+    reason, so it is back with admin in Representation Bids. The cancelled
+    record is removed. Returns an error text, or "" when revived."""
+    end_date = cancellation.end_date
+    if end_date and end_date <= timezone.now():
+        return "This bid's End Date has passed, so it cannot be revived."
+    assignee = (User.objects.filter(username=cancellation.assigned_to, role="user").first()
+                or User.objects.filter(username=cancellation.assigned_to).first())
+    if assignee is None:
+        return f"User {cancellation.assigned_to} no longer exists, so the bid cannot be revived."
+    with transaction.atomic():
+        opportunity = GemBidOpportunity.objects.filter(bid_no__iexact=cancellation.bid_no.strip()).first()
+        if opportunity is None:
+            opportunity = GemBidOpportunity.objects.create(
+                bid_no=cancellation.bid_no.strip(), bid_date=cancellation.bid_date, end_date=end_date,
+                product_name=cancellation.item, department=cancellation.department,
+                product_type=cancellation.product_type, pdf_url=cancellation.pdf_url,
+            )
+        elif GemBidAssignment.objects.filter(opportunity=opportunity).exists():
+            return "This bid is already assigned again, so it cannot be revived."
+        else:
+            opportunity.is_deleted = False
+            opportunity.save(update_fields=["is_deleted"])
+        assignment = GemBidAssignment.objects.create(
+            opportunity=opportunity, assigned_to=assignee, assigned_by=revived_by,
+            representation_marked_at=cancellation.representation_marked_at or timezone.now(),
+            representation_reason=cancellation.representation_reason,
+        )
+        GemBidAssignmentHistory.objects.create(
+            assignment=assignment, action="representation_revived", from_user=assignee, to_user=assignee,
+            old_status="", new_status=assignment.status, changed_by=revived_by,
+        )
+        cancellation.delete()
+    return ""
+
+
+@csrf_exempt
+@require_http_methods(["GET", "POST"])
 def admin_representation_cancellations(request):
     """Bids admin cancelled from Representation Bids, newest first, each
-    with the reason given."""
+    with the reason given. POST {"action": "revive", "id"}: Revival."""
     user, error = _require_role(request, {"admin", "management"})
     if error:
         return error
+    if request.method == "POST":
+        try:
+            body = json.loads(request.body or "{}")
+        except (TypeError, ValueError):
+            return JsonResponse({"error": "Invalid JSON payload."}, status=400)
+        if body.get("action") != "revive":
+            return JsonResponse({"error": "Unknown action."}, status=400)
+        cancellation = GemRepresentationCancellation.objects.filter(id=body.get("id")).first()
+        if cancellation is None:
+            return JsonResponse({"error": "This bid was already revived. Refresh the page."}, status=404)
+        problem = revive_cancelled_bid(cancellation, user)
+        if problem:
+            return JsonResponse({"error": problem}, status=409)
+        return JsonResponse({"revived": True})
     return JsonResponse({"results": [_cancellation_data(row) for row in GemRepresentationCancellation.objects.all()[:5000]]})
 
 
