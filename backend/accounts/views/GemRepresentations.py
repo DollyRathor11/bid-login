@@ -278,8 +278,8 @@ def gem_representation_results(request):
                 Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now())
             ).order_by("representation_marked_at")
             return JsonResponse({"bid_numbers": list(marked.values_list("opportunity__bid_no", flat=True))})
-        # Representation Replies scan: marked bids FILED in the sheet whose
-        # reply has not come yet.
+        # Representation Replies scan: every marked bid not ended, waiting for
+        # a reply or already replied, FILED ones first (reply_pending_bid_nos).
         if request.GET.get("reply_pending"):
             if request.GET.get("auto"):
                 bid_numbers, taken = take_reply_scan(reply_pending_bid_nos())

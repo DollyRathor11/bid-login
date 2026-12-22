@@ -309,10 +309,14 @@ def representation_replied(row):
 
 
 def reply_pending_bid_nos():
-    """Bids the Representation Replies scan reads: marked, not ended, filed
-    (FILED in the representation sheet, or found in GeM's My
-    Representations), and either still waiting or already replied (so every
-    later reply is saved too). Waiting bids come first."""
+    """Bids the Representation Replies scan reads: every marked bid not
+    ended, still waiting or already replied (so every later reply is saved
+    too). GeM's public All Bids page shows the replies without a login, so a
+    bid is read even when the representation sheet has no FILED row for it:
+    a representation filed but not written in the sheet never misses its
+    reply. Waiting bids first; within them FILED (sheet or GeM's My
+    Representations) first, then bids the sheet does not list, then the
+    ones it says were not filed."""
     sheet, _ = sheet_rows()
     rows = [
         row for row in GemBidAssignment.objects.select_related("opportunity")
@@ -322,12 +326,21 @@ def reply_pending_bid_nos():
         .order_by("representation_marked_at")
         if representation_pending(row) or representation_replied(row)
     ]
-    rows.sort(key=lambda row: row.representation_returned_at is not None)
     on_gem = gem_filed_bid_nos(row.opportunity.bid_no for row in rows)
-    bid_nos = []
+
+    def filing(row):
+        key = row.opportunity.bid_no.strip().upper()
+        entry = sheet.get(key)
+        if (entry or {}).get("filed") or key in on_gem:
+            return 0
+        return 1 if entry is None else 2
+
+    rows.sort(key=lambda row: (row.representation_returned_at is not None, filing(row)))
+    bid_nos, seen = [], set()
     for row in rows:
         key = row.opportunity.bid_no.strip().upper()
-        if ((sheet.get(key) or {}).get("filed") or key in on_gem) and row.opportunity.bid_no not in bid_nos:
+        if key not in seen:
+            seen.add(key)
             bid_nos.append(row.opportunity.bid_no)
     return bid_nos
 
