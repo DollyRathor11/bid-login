@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useGemBidLinks } from "../../utils/gemBidLinks";
 import { GemBidNo } from "../../utils/GemBidNo";
-import BidSearchBox, { filterByBidNo } from "../common/BidSearchBox";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../common/BidSearchBox";
 
 // The logged-in analyser's own bids that they sent to admin and admin has not
 // priced yet, across the products they work on.
@@ -57,7 +57,7 @@ export default function AdminPricingPending() {
   // Only the products this analyser has bids waiting in.
   const workedProducts = PRODUCTS.filter(([key]) => counts[key] > 0);
   const productRows = bids.filter(bid => product === "all" || bid.productKey === product);
-  const rows = filterByBidNo(productRows, search);
+  const rows = filterByBidOrModel(productRows, search);
   const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const offset = (currentPage - 1) * PAGE_SIZE;
@@ -80,7 +80,7 @@ export default function AdminPricingPending() {
         {chip("all", "All", bids.length)}
         {workedProducts.map(([key, label]) => chip(key, label, counts[key]))}
       </div>
-      <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+      <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
     </div>
     {error && <div role="alert" className="m-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">{error}</div>}
     <div className="overflow-x-auto">

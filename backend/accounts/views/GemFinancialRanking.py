@@ -8,6 +8,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..models import GemFinancialRanking
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
 
 COMPANY = "LAPS N TABS TECHNOLOGY PRIVATE LIMITED"
 SOURCE_TYPES = {"financial_evaluated", "bid_ra_awarded"}
@@ -59,7 +60,7 @@ def financial_rankings(request):
             if source_type not in SOURCE_TYPES:
                 return JsonResponse({"error": "Invalid source type."}, status=400)
             rows = rows.filter(source_type=source_type)
-        results = [result_data(row) for row in rows]
+        results = with_model_numbers([result_data(row) for row in rows])
         if request.GET.get("qualified_only") == "1":
             results = [row for row in results if row["technical_status"] == "qualified"]
         return JsonResponse({"company_name": COMPANY, "results": results})

@@ -3,7 +3,7 @@ import { useAnalyserTab } from "../../../utils/analyserTab";
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import { useNavigate } from "react-router-dom";
-import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 import { FaTrash } from "react-icons/fa";
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -122,7 +122,7 @@ export default function AnalyserPrinterDashboard() {
   };
 
   // Bid-number search narrows the list before it is split into pages.
-  const filteredBids = filterByBidNo(bids, search);
+  const filteredBids = filterByBidOrModel(bids, search);
   const handleSearch = (value) => { setSearch(value); setCurrentPage(1); };
   const totalPages = Math.max(1, Math.ceil(filteredBids.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
@@ -202,7 +202,7 @@ export default function AnalyserPrinterDashboard() {
           Rejected
         </button>
         <div className="ml-auto flex items-center gap-3 py-2">
-          <BidSearchBox value={search} onChange={handleSearch} className="!w-80" />
+          <BidSearchBox value={search} onChange={handleSearch} className="!w-80" placeholder={BID_OR_MODEL_PLACEHOLDER} />
           {activeTab === "approved" && selectedBidIds.size > 0 && (
             <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
               className="inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">

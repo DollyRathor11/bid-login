@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
-import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const authHeader = () => ({ Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` });
@@ -122,7 +122,7 @@ export default function MatchPricePanel() {
 
   if (loading) return <div className="py-16 text-center text-sm font-medium text-gray-500">Loading match price bids...</div>;
   if (error) return <div className="m-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
-  const searchedRows = filterByBidNo(rows, search);
+  const searchedRows = filterByBidOrModel(rows, search);
   const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
 
   return (
@@ -132,7 +132,7 @@ export default function MatchPricePanel() {
           <h2 className="text-lg font-bold text-slate-900">Match Price ({rows.length})</h2>
           <p className="text-xs text-slate-500">Pending GeM counter offers: the L1 price GeM asks us to match.</p>
         </div>
-        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
         {selectedIds.size > 0 && (
           <button
             type="button"

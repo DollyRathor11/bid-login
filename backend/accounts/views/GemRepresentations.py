@@ -13,6 +13,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
 from .GemAssignments import reply_pending_bid_nos, save_published_replies, sync_my_representation_replies
 from .GemResults import _parse_datetime
 
@@ -298,7 +299,7 @@ def gem_representation_results(request):
         # Plus every bid with a GeM reply filed from another GeM login.
         results += replied_assignment_rows(
             GemRepresentationResult.objects.values_list("bid_no", flat=True), product_type)
-        return JsonResponse({"summary": {"total": len(results)}, "results": results})
+        return JsonResponse({"summary": {"total": len(results)}, "results": with_model_numbers(results)})
 
     try:
         body = json.loads(request.body or "{}")

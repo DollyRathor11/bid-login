@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
-import BidSearchBox from "../../../components/common/BidSearchBox";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const authHeader = () => ({ Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` });
@@ -11,7 +11,6 @@ const formatDateTime = (value) => (value ? new Date(value).toLocaleString("en-IN
 
 const repliedRows = (bid) => (bid.representations || []).filter((row) => row.reply);
 // "GEM/2026/B/8291220", "gem 2026 b 8291220" and "8291220" all find the bid.
-const bidKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 // The local calendar day (YYYY-MM-DD) of a date, to compare with a date input.
 const dayKey = (value) => {
   const date = value ? new Date(value) : null;
@@ -160,12 +159,10 @@ export default function RepresentationBidsPanel() {
     };
   }, []);
 
-  const searchKey = bidKey(search);
   // Bids with a reply come first, the newest reply on top, filtered or not;
   // the rest keep their order.
   const orderedRows = [...rows].sort((a, b) => latestReplyTime(b) - latestReplyTime(a));
-  const searchedRows = orderedRows.filter((row) => {
-    if (searchKey && !bidKey(row.bid_no).includes(searchKey)) return false;
+  const searchedRows = filterByBidOrModel(orderedRows, search).filter((row) => {
     if (!dateFrom && !dateTo) return true;
     const day = dayKey(row[dateField]);
     return Boolean(day) && (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
@@ -185,7 +182,7 @@ export default function RepresentationBidsPanel() {
       <div className="flex min-h-[76px] flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-5 py-4">
         <div className="flex flex-wrap items-center gap-4">
           <h2 className="text-lg font-bold text-slate-900">My Representation</h2>
-          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
           <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
             <select value={dateField} onChange={changeFilter(setDateField)} aria-label="Date to filter by" className={filterClass}>
               {DATE_FIELDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}

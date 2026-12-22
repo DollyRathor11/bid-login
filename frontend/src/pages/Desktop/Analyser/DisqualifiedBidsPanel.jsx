@@ -2,11 +2,10 @@ import { useEffect, useState } from "react";
 import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
-import BidSearchBox from "../../../components/common/BidSearchBox";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 // "GEM/2026/B/8291220", "gem 2026 b 8291220" and "8291220" all find the bid.
-const bidKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 function EvaluationHistoryModal({ bid, onClose }) {
   useEffect(() => {
     const onKeyDown = (event) => event.key === "Escape" && onClose();
@@ -161,8 +160,7 @@ export default function DisqualifiedBidsPanel({ showProductFilter = false }) {
   if (loading) return <div className="py-16 text-center text-sm font-medium text-gray-500">Loading disqualified bids...</div>;
   if (error) return <div className="m-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
 
-  const searchKey = bidKey(search);
-  const visibleRows = searchKey ? rows.filter((row) => bidKey(row.bid_no).includes(searchKey)) : rows;
+  const visibleRows = filterByBidOrModel(rows, search);
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
 
   return (
@@ -171,7 +169,7 @@ export default function DisqualifiedBidsPanel({ showProductFilter = false }) {
         <div className="flex min-h-[76px] items-center justify-between gap-4 border-b border-gray-200 px-5 py-4">
           <div className="flex min-w-0 flex-wrap items-center gap-4">
             <h2 className="text-lg font-bold text-slate-900">Disqualified Bid</h2>
-            <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
+            <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
           </div>
           {selectedIds.size > 0 && (
             <div className="flex shrink-0 items-center">

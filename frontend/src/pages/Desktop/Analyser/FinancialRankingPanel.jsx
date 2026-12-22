@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
-import BidSearchBox from "../../../components/common/BidSearchBox";
+import BidSearchBox, { filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = (import.meta.env.VITE_API_URL || "/api").replace(/\/$/, "");
 const COMPANY = "LAPS N TABS TECHNOLOGY PRIVATE LIMITED";
@@ -27,10 +27,6 @@ const STATUS_FILTERS = [
   { key: "not_evaluated", label: "Not Evaluated" },
 ];
 const matchesStatus = (row, status) => status === "all" || row.technical_status === status;
-const matchesBidNo = (row, search) => {
-  const needle = String(search || "").replace(/\s+/g, "").toUpperCase();
-  return needle ? String(row.bid_no || "").replace(/\s+/g, "").toUpperCase().includes(needle) : true;
-};
 const compareLatestFirst = (left, right) => (
   String(right.start_date || "").localeCompare(String(left.start_date || ""))
   || String(right.end_date || "").localeCompare(String(left.end_date || ""))
@@ -184,8 +180,7 @@ export default function FinancialRankingPanel() {
     };
   }, []);
 
-  const searchedRows = rows
-    .filter((row) => matchesBidNo(row, search))
+  const searchedRows = filterByBidOrModel(rows, search)
     .sort(compareLatestFirst)
     .filter((row) => matchesDateRange(row, fromDate, toDate));
   const visibleRows = searchedRows.filter((row) => matchesStatus(row, statusFilter));
@@ -239,8 +234,8 @@ export default function FinancialRankingPanel() {
         </div>
       </div>
       <div className="rounded-xl border border-slate-200 bg-white p-4">
-        <p className="mb-1.5 text-xs font-semibold text-slate-600">Search Bid No.</p>
-        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} className="max-w-xl" placeholder="Enter complete or partial Bid No., e.g. 8035070" />
+        <p className="mb-1.5 text-xs font-semibold text-slate-600">Search Bid No. or Model No.</p>
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} className="max-w-xl" placeholder="Enter complete or partial Bid No. (e.g. 8035070) or Model No." />
       </div>
       <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Bid start date filter">
         <div className="w-full text-sm font-semibold text-slate-700 sm:w-auto sm:self-center">Bid Start Date</div>
