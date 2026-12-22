@@ -2114,7 +2114,8 @@
     ["desktop", /^advanced\s+deskto(?:ps?)?$/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
-    ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
+    // GeM now adds "/ Consumables for Printers" to the category name.
+    ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?(?:\s*\/\s*consum[a-z]*(?:\s+for(?:\s+p[a-z]*)?)?)?$/i],
     ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
   ];
   // UP-only products (A3 MFP, Scanners (V3), Wide Format CAD/GIS Plotter
@@ -2825,7 +2826,12 @@
       // read bids; this scan jumps to where it stopped (see below).
       const categories = currentCategoryQueries();
       const includePersonalComputers = categories.includes(AIO_PERSONAL_COMPUTERS);
-      const knownBidsKey = includePersonalComputers ? OPPORTUNITY_KNOWN_BIDS_KEY + ":aio-personal-v2" : OPPORTUNITY_KNOWN_BIDS_KEY;
+      // Toner: GeM renamed the category ("/ Consumables for Printers"), and
+      // bids under the new name were rejected before, so a Toner scan reads
+      // every bid again once.
+      const includeToner = categories.includes("Toner Cartridges / Ink Cartridges");
+      const knownBidsKey = (includePersonalComputers ? OPPORTUNITY_KNOWN_BIDS_KEY + ":aio-personal-v2" : OPPORTUNITY_KNOWN_BIDS_KEY)
+        + (includeToner ? ":toner-consumables" : "");
       const categoryKey = [...categories].sort().join("|") + (includePersonalComputers ? ":v2" : "");
       const knownBids = await storedBidMap(knownBidsKey);
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);

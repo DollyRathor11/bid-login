@@ -125,6 +125,7 @@ test("accepts exactly the six approved opportunity categories", () => {
     ["All In One Personal Computers (Q2)", "aio"],
     ["Fixed Computer Workstation (Q2)", "workstation"],
     ["Toner Cartridges / Ink Cartridges (Q2)", "toner"],
+    ["Toner Cartridges / Ink Cartridges / Consumables for Printers (Q2)", "toner"],
     ["A4 and Legal Size Multifunction Printer (MFP) (Q2)", "printer"],
   ];
   for (const [category, productType] of categories) {
