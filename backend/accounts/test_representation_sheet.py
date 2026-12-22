@@ -129,6 +129,36 @@ class FiledStatusOnBidsTests(SimpleTestCase):
         self.assertEqual(result["GEM/2026/B/3"]["sheet_status"], "Filed: found in GeM My Representations")
 
 
+class ReplyScanBidsTests(SimpleTestCase):
+    """The reply scan reads every marked bid, so a representation filed but
+    missing from the sheet never misses its reply. FILED ones go first."""
+
+    def test_every_marked_bid_is_read_filed_first(self):
+        from types import SimpleNamespace
+        from .views import GemAssignments
+        bid = lambda number, returned=None, replies=(): SimpleNamespace(
+            opportunity=SimpleNamespace(bid_no=number), representation_marked_at=1,
+            representation_returned_at=returned, status="assigned", representation_replies=list(replies))
+        rows = [
+            bid("GEM/2026/B/1"),                        # sheet: not filed
+            bid("GEM/2026/B/2"),                        # not in the sheet
+            bid("GEM/2026/B/3"),                        # sheet: filed
+            bid("GEM/2026/B/4", 2, [{"reply": "x"}]),   # already replied
+            bid("GEM/2026/B/5"),                        # filed on GeM
+            bid("GEM/2026/B/6", 2),                     # sent back by admin: not read
+            bid(" gem/2026/b/2 "),                      # same bid, another user
+        ]
+        queryset = SimpleNamespace(
+            select_related=lambda *a: queryset, filter=lambda *a, **k: queryset,
+            exclude=lambda *a, **k: queryset, order_by=lambda *a: rows)
+        sheet = {"GEM/2026/B/1": {"filed": False}, "GEM/2026/B/3": {"filed": True}}
+        with patch.object(GemAssignments, "sheet_rows", return_value=(sheet, True)), \
+                patch.object(GemAssignments, "gem_filed_bid_nos", return_value={"GEM/2026/B/5"}), \
+                patch.object(GemAssignments.GemBidAssignment, "objects", queryset):
+            self.assertEqual(GemAssignments.reply_pending_bid_nos(),
+                             ["GEM/2026/B/3", "GEM/2026/B/5", "GEM/2026/B/2", "GEM/2026/B/1", "GEM/2026/B/4"])
+
+
 class ReplyScanLeaseTests(SimpleTestCase):
     """The hourly reply scan goes to one computer an hour."""
 
