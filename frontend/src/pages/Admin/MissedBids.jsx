@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { FaArrowLeft } from "react-icons/fa";
+import { useSearchParams } from "react-router-dom";
 import { displayProductName, itemCategory } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
@@ -31,7 +30,6 @@ const rowCategory = (row) => itemCategory({ product_name: row.item, schedule_wis
 // participated or approved. Opened from the dashboard's Bids Missed card,
 // with the dashboard's product and user filters.
 export default function MissedBids() {
-  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const product = searchParams.get("product") || "all";
   const user = searchParams.get("user") || "";
@@ -72,15 +70,14 @@ export default function MissedBids() {
 
   return (
     <div className="rounded-2xl bg-white p-6 shadow-sm">
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-xl font-bold text-slate-800">
-            Bids Missed{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
-          </h2>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
+      <div className="mb-5">
+        <h2 className="text-xl font-bold text-slate-800">
+          Bids Missed{user ? ` (${user})` : ""} <span className="text-slate-400">({filteredRows.length})</span>
+        </h2>
+        {/* Search and the Item filter on one line under the heading. */}
+        <div className="mt-3 flex items-center gap-3">
           <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
+          <label className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold text-slate-700">
             Item:
             <select value={itemFilter} onChange={(event) => { setItemFilter(event.target.value); setPage(1); }}
               className="rounded-lg border border-blue-500 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-200">
@@ -90,10 +87,6 @@ export default function MissedBids() {
               ))}
             </select>
           </label>
-          <button type="button" onClick={() => navigate("/admin-dashboard")}
-            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            <FaArrowLeft /> Dashboard
-          </button>
         </div>
       </div>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
