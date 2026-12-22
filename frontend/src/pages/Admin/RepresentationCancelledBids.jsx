@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { FaEye } from "react-icons/fa";
+import { FaEye, FaUndo } from "react-icons/fa";
 import { displayProductName } from "./bidOpportunityCategory";
 import { DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
@@ -18,6 +18,26 @@ export default function RepresentationCancelledBids() {
   const [page, setPage] = useState(1);
   // The text open in the popup: the cancel reason or the user's representation reason.
   const [shown, setShown] = useState(null);
+  // Revival: the bid being sent back to admin, and the result message.
+  const [reviving, setReviving] = useState(null);
+  const [notice, setNotice] = useState("");
+
+  const revive = async (row) => {
+    if (!window.confirm(`Revive bid ${row.bid_no}? It goes back to admin's Representation Bids, assigned to ${row.assigned_to}.`)) return;
+    setReviving(row.id); setError(""); setNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/gem/representation-cancelled-bids/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` },
+        body: JSON.stringify({ action: "revive", id: row.id }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "The bid could not be revived.");
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      setNotice(`Bid ${row.bid_no} is back with admin in Representation Bids.`);
+    } catch (err) { setError(err.message); }
+    finally { setReviving(null); }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -52,11 +72,12 @@ export default function RepresentationCancelledBids() {
         <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} label="Search cancelled bids" placeholder="Search bid, item, user or reason..." />
       </div>
       {error && <p className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm font-medium text-red-700">{error}</p>}
+      {notice && <p className="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">{notice}</p>}
       <div className="rounded-xl border border-slate-200">
         <table className="w-full table-fixed divide-y divide-slate-200">
           <colgroup>
-            <col className="w-[7%]" /><col className="w-[20%]" /><col className="w-[13%]" /><col className="w-[29%]" />
-            <col className="w-[13%]" /><col className="w-[12%]" /><col className="w-[6%]" />
+            <col className="w-[6%]" /><col className="w-[19%]" /><col className="w-[12%]" /><col className="w-[25%]" />
+            <col className="w-[12%]" /><col className="w-[12%]" /><col className="w-[6%]" /><col className="w-[8%]" />
           </colgroup>
           <thead className="bg-slate-800 text-xs font-bold uppercase tracking-wide text-white">
             <tr>
@@ -67,12 +88,13 @@ export default function RepresentationCancelledBids() {
               <th className="px-4 py-3 text-left">Assigned To</th>
               <th className="px-4 py-3 text-left">Cancelled On</th>
               <th className="px-4 py-3 text-center">View</th>
+              <th className="px-4 py-3 text-center">Revival</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {loading && <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
+            {loading && <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">Loading...</td></tr>}
             {!loading && !filteredRows.length && !error && (
-              <tr><td colSpan={7} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
+              <tr><td colSpan={8} className="px-4 py-10 text-center text-slate-500">No representation bid has been cancelled.</td></tr>
             )}
             {!loading && pageRows.map((row, index) => (
               <tr key={row.id} className="align-middle hover:bg-slate-50">
@@ -91,6 +113,13 @@ export default function RepresentationCancelledBids() {
                   <button type="button" onClick={() => setShown({ title: "Cancel Reason", bidNo: row.bid_no, text: row.reason })}
                     title="View the cancel reason" aria-label={`View cancel reason for ${row.bid_no}`}
                     className="inline-flex rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-800"><FaEye /></button>
+                </td>
+                <td className="px-4 py-3 text-center">
+                  <button type="button" onClick={() => revive(row)} disabled={reviving === row.id}
+                    title="Send this bid back to admin in Representation Bids" aria-label={`Revive ${row.bid_no}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+                    <FaUndo aria-hidden="true" /> {reviving === row.id ? "..." : "Revive"}
+                  </button>
                 </td>
               </tr>
             ))}
