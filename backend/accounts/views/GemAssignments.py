@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone as dt_timezone
 
 from django.db import transaction
 from django.db.models import OuterRef, Q, Subquery
+from django.db.models.functions import Trim, Upper
 from django.http import JsonResponse
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
@@ -56,6 +57,13 @@ def complete_user_assignment_for_bid(bid_no, user=None):
     return len(rows)
 
 
+def _matching_bid_nos(queryset, wanted):
+    """Rows whose bid number is one of these, ignoring spaces around it and
+    case: a pricing saved as " GEM/2026/B/8406797" still matches."""
+    keys = {str(value or "").strip().upper() for value in wanted} - {""}
+    return queryset.annotate(_bid_key=Upper(Trim("bid_no"))).filter(_bid_key__in=keys)
+
+
 def _approved_bid_nos(bid_nos):
     """Of these bid numbers, the ones admin has approved in any product,
     upper-cased and stripped so spacing or case never hides a match."""
@@ -78,7 +86,7 @@ def _approved_bid_nos(bid_nos):
     ):
         approved.update(
             str(value).strip().upper()
-            for value in queryset.filter(bid_no__in=wanted).values_list("bid_no", flat=True)
+            for value in _matching_bid_nos(queryset, wanted).values_list("bid_no", flat=True)
         )
     return approved
 
@@ -137,7 +145,7 @@ def pricing_stages(bid_nos):
         (TonerBid, lambda bid: _single_status_stage(bid.status)),
     )
     for model, stage_of in sources:
-        for bid in model.objects.filter(bid_no__in=wanted):
+        for bid in _matching_bid_nos(model.objects.all(), wanted):
             key = str(bid.bid_no).strip().upper()
             changed = getattr(bid, "updated_at", None) or getattr(bid, "created_at", None)
             stamp = changed.timestamp() if changed else 0
