@@ -367,6 +367,14 @@
     return now - Number(fullScans?.[key] || 0) >= OPPORTUNITY_FULL_SCAN_EVERY_MS;
   }
 
+  // Bids of a rejected log ruled out from a card whose item list was cut
+  // short: earlier versions decided those from the card.
+  function cardRejectsToReadAgain(rejectedLog) {
+    return Object.entries(rejectedLog || {})
+      .filter(([, entry]) => entry?.from === "card" && /(?:\.\.\.|…)\s*$/.test(String(entry.items || "")))
+      .map(([bidNo]) => bidNo);
+  }
+
   // Full GeM item names, for matching the shortened names on a seller-list
   // card ("Entry and Mid Level Desktop Co...").
   const OPPORTUNITY_CARD_ITEM_NAMES = [
@@ -399,6 +407,12 @@
       .map((item) => item.replace(/\s*\(Q\d+\)\s*/gi, " ").replace(/\s*(?:\.\.\.|…)\s*$/, "").replace(/\s+/g, " ").trim())
       .filter(Boolean);
     if (!items.length || /\bPAC\b/i.test(itemsText)) return "";
+    // GeM cuts a long item list short ("All in One Personal Computers,...",
+    // "Entry and Mid Level Desktop Co..."): more items may be hidden, so the
+    // bid may be a bunch, which has no quantity rule and may hold one of our
+    // products. GEM/2026/B/8396655, a bunch, was rejected as "quantity below
+    // 5" from such a card. Only a card showing the whole list decides here.
+    if (/(?:\.\.\.|…)\s*$/.test(itemsText)) return "";
     const isBunch = items.length > 1;
     const productOf = (item) => {
       const lower = item.toLowerCase();
@@ -2867,6 +2881,22 @@
         ? unfinishedScans[categoryKey] : null;
       const runBids = resume ? await storedBidMap(OPPORTUNITY_RUN_BIDS_KEY) : { ...(unfinished?.bids || {}) };
       if (!resume) await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
+      if (!resume) {
+        // A bid the last scan ruled out from a card whose item list GeM cut
+        // short ("All in One Personal Computers,...") may be a bunch the card
+        // could not show; it is read again from its detail.
+        // Saved at once: the log is cleared below, so a scan stopped early must
+        // not leave them known.
+        const readAgain = cardRejectsToReadAgain(await storedBidMap(OPPORTUNITY_REJECTED_LOG_KEY));
+        for (const bidNo of readAgain) {
+          delete knownBids[bidNo];
+          delete runBids[bidNo];
+        }
+        if (readAgain.length) {
+          await storeBidMap(knownBidsKey, knownBids);
+          await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
+        }
+      }
       const rejectedLog = resume ? await storedBidMap(OPPORTUNITY_REJECTED_LOG_KEY) : {};
       if (!resume) await storeBidMap(OPPORTUNITY_REJECTED_LOG_KEY, rejectedLog);
       const logRejected = async (bidNo, card, reason, from) => {
