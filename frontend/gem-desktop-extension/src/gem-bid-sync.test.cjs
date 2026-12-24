@@ -86,7 +86,7 @@ function knownBidHelpers() {
   assert.ok(start >= 0 && end > start, "known-bid helpers must remain discoverable");
   const context = {};
   vm.runInNewContext(
-    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, fullScanDue, OPPORTUNITY_KNOWN_BID_TTL_MS, OPPORTUNITY_FULL_SCAN_EVERY_MS };`,
+    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, fullScanDue, cardRejectsToReadAgain, OPPORTUNITY_KNOWN_BID_TTL_MS, OPPORTUNITY_FULL_SCAN_EVERY_MS };`,
     context,
   );
   return context.helpers;
@@ -375,6 +375,18 @@ test("a bid rejected for a reason that can change is read again by the next scan
   };
   const run = { over120: now, unreadQty: now, apiDate: now, product: now, pac: now, saved: now };
   assert.deepEqual(Object.keys(mergeKnownBids({}, run, now, log)).sort(), ["pac", "product", "saved"]);
+});
+
+test("bids ruled out from a card with a cut-short item list are read again", () => {
+  const { cardRejectsToReadAgain } = knownBidHelpers();
+  const log = {
+    "GEM/2026/B/8396655": { reason: "quantity", from: "card", items: "All in One Personal Computers,..." },
+    "GEM/2026/B/2": { reason: "product", from: "card", items: "Entry and Mid Level Laptop - N…" },
+    "GEM/2026/B/3": { reason: "quantity", from: "card", items: "All in One Personal Computers" },
+    "GEM/2026/B/4": { reason: "quantity", from: "pdf", items: "All in One Personal Computers,..." },
+  };
+  assert.deepEqual([...cardRejectsToReadAgain(log)], ["GEM/2026/B/8396655", "GEM/2026/B/2"]);
+  assert.equal(cardRejectsToReadAgain(undefined).length, 0);
 });
 
 test("each category set gets one full scan a day", () => {
@@ -970,12 +982,18 @@ test('the seller-list card rules out only bids it can prove ineligible', () => {
   assert.equal(cardReject(card("Fixed Computer Workstation (V2)", 2)), "");
   assert.equal(cardReject(card("All in...", 2)), "");
   assert.equal(cardReject("BID NO: GEM/2026/B/1 Department Name And Address: X"), "");
+  // A list GeM cut short may hide more items (a bunch): never decided here
+  // (GEM/2026/B/8396655 was a bunch rejected as quantity below 5).
+  assert.equal(cardReject(card("All in One Personal Computers,...", 2)), "");
+  assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 2)), "");
+  assert.equal(cardReject(card("Entry and Mid Level Laptop - N...", 50)), "");
+  assert.equal(cardReject(card("Line Interactive UPS With AVR (V2),Online UPS (≤10 KVA) With...", 2)), "");
   // Provable rejects.
-  assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 2)), "quantity");
+  assert.equal(cardReject(card("Entry and Mid Level Desktop Computer", 2)), "quantity");
+  assert.equal(cardReject(card("All in One Personal Computers", 3)), "quantity");
   assert.equal(cardReject(card("Laptop - Notebook", 50)), "product");
   assert.equal(cardReject(card("Laptop - Notebook,Tablet Computer", 50)), "product");
   assert.equal(cardReject(card("Line Interactive UPS With AVR (V2)", 50)), "product");
-  assert.equal(cardReject(card("Line Interactive UPS With AVR (V2),Online UPS (≤10 KVA) With...", 2)), "product");
   assert.equal(cardReject(card("Laptop - Notebook,Line Interactive UPS With AVR (V2)", 2)), "product");
   // A bunch with one of our products and others may be schedule-wise, which
   // only the bid's PDF tells, so it is read from the detail.
