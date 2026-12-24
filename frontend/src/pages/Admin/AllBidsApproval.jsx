@@ -40,6 +40,19 @@ export default function AllBidsApproval() {
       setDocumentError(`Bid ${bid.bid_no}: no GeM PDF link or uploaded bid document is saved.`);
       return;
     }
+    // GeM's bid PDF (another site) cannot be read by this page: the browser
+    // blocks it, so it opens in a new tab, as the bid number does on the
+    // other approval pages. A document saved on this server is downloaded.
+    const target = new URL(url, window.location.href);
+    const openInNewTab = () => {
+      const opened = window.open(target.href, "_blank");
+      if (opened) opened.opener = null;
+      return Boolean(opened);
+    };
+    if (target.origin !== window.location.origin) {
+      if (!openInNewTab()) setDocumentError(`Bid ${bid.bid_no}: allow pop-ups for this site to open the GeM bid PDF.`);
+      return;
+    }
     const key = `${bid.productKey}-${bid.id}`;
     setDownloadingBid(key);
     try {
@@ -50,14 +63,14 @@ export default function AllBidsApproval() {
       const objectUrl = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = objectUrl;
-      const extension = new URL(url, window.location.href).pathname.match(/\.[a-z0-9]{2,5}$/i)?.[0] || ".pdf";
+      const extension = target.pathname.match(/\.[a-z0-9]{2,5}$/i)?.[0] || ".pdf";
       link.download = `${String(bid.bid_no || "bid-document").replace(/[\\/:*?"<>|]/g, "_")}${extension}`;
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch {
-      setDocumentError("Unable to download the bid document. Please try again or check that the saved document is available.");
+      if (!openInNewTab()) setDocumentError("Unable to download the bid document. Please try again or check that the saved document is available.");
     } finally {
       setDownloadingBid(null);
     }
