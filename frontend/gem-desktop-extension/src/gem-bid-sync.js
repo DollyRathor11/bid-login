@@ -298,7 +298,10 @@
   // before they became our products are read again once.
   // V6: GeM renamed High End Desktop Computer to "Advanced Desktops"; bids
   // rejected under the new name before it was matched are read again once.
-  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV6";
+  // V7: bids rejected for a reason that later changed (end date over 120
+  // days, unreadable date or quantity) had become known for good; they are
+  // read again once, and such bids are no longer made known.
+  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV7";
   // Bids read by the scan in progress. They only become "known" once that
   // scan completes; an interrupted run must not hide the pages it never read.
   const OPPORTUNITY_RUN_BIDS_KEY = "gemOpportunityRunBids";
@@ -334,12 +337,34 @@
     return cards.length > 0 && cards.every(({ bidNo }) => knownBids[bidNo]);
   }
 
-  function mergeKnownBids(knownBids, runBids, now = Date.now()) {
+  // Rejections that can change before the bid ends: the end date comes
+  // within 120 days, a corrigendum fixes the dates, a value that could not be
+  // read is read next time, the software accepts a renamed product. Such a
+  // bid is never added to the known list, so every scan reads it again; it
+  // was once missed for good after one such rejection.
+  const OPPORTUNITY_RECHECK_REASONS = new Set([
+    "date", "over120", "quantity_unread", "detail",
+    "invalid_date", "invalid_offer_validity", "unsupported_product",
+  ]);
+
+  function mergeKnownBids(knownBids, runBids, now = Date.now(), rejectedLog = {}) {
     const merged = {};
     for (const [bidNo, seenAt] of Object.entries({ ...knownBids, ...runBids })) {
+      if (OPPORTUNITY_RECHECK_REASONS.has(rejectedLog[bidNo]?.reason)) continue;
       if (now - Number(seenAt || 0) < OPPORTUNITY_KNOWN_BID_TTL_MS) merged[bidNo] = seenAt;
     }
     return merged;
+  }
+
+  // Once a day a scan of each category set reads every page, not stopping at
+  // already-read pages: a bid GeM lists below them (published late, or with
+  // an older start date) is found within a day. Read bids are still skipped
+  // without opening, so only page turns are added.
+  const OPPORTUNITY_FULL_SCAN_KEY = "gemOpportunityFullScanAt";
+  const OPPORTUNITY_FULL_SCAN_EVERY_MS = 24 * 3600000;
+
+  function fullScanDue(fullScans, key, now = Date.now()) {
+    return now - Number(fullScans?.[key] || 0) >= OPPORTUNITY_FULL_SCAN_EVERY_MS;
   }
 
   // Full GeM item names, for matching the shortened names on a seller-list
@@ -2834,6 +2859,8 @@
         + (includeToner ? ":toner-consumables" : "");
       const categoryKey = [...categories].sort().join("|") + (includePersonalComputers ? ":v2" : "");
       const knownBids = await storedBidMap(knownBidsKey);
+      const fullScanKey = categoryKey || knownBidsKey;
+      const fullScan = fullScanDue(await storedBidMap(OPPORTUNITY_FULL_SCAN_KEY), fullScanKey);
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);
       const unfinished = !resume && categoryKey && unfinishedScans[categoryKey]
         && Date.now() - Number(unfinishedScans[categoryKey].savedAt || 0) < OPPORTUNITY_UNFINISHED_TTL_MS
@@ -2908,7 +2935,8 @@
         // With Latest First sorting, new bids come first. Once whole pages
         // contain only bids the previous completed scan already read, every
         // later page is older still, so stop instead of re-reading them.
-        if (latestFirst && isKnownOpportunityPage(cards, knownBids)) {
+        // The day's full scan reads on to the last page.
+        if (latestFirst && !fullScan && isKnownOpportunityPage(cards, knownBids)) {
           knownPages += 1;
           if (knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP) {
             stoppedAtKnownBids = true;
@@ -3018,7 +3046,10 @@
         page += 1;
         serverRecoveryAttempts = 0;
       }
-      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
+      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog));
+      if (fullScan && !stoppedAtKnownBids) {
+        await storeBidMap(OPPORTUNITY_FULL_SCAN_KEY, { ...(await storedBidMap(OPPORTUNITY_FULL_SCAN_KEY)), [fullScanKey]: Date.now() });
+      }
       await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, {});
       await saveUnfinished(true);
       let recheck;
@@ -3031,7 +3062,7 @@
       const recheckSummary = ` Corrigendum re-check of saved bids: ${recheck.checked} checked, ${recheck.found} new corrigendum, ${recheck.notFound} not in this category/list${recheck.error ? ` (${recheck.error})` : ""}.`;
       await progress(
         "complete",
-        `${stoppedAtKnownBids ? `Reached already-read bids on page ${page}; older pages were skipped` : "Selected category scan complete"}. Checked ${checked} bids; ${opportunitySaveSummary(saved, created, updated, rejected.api, apiReasons)}; ${corrigendaFound} with a corrigendum.${recheckSummary} Select the next category manually and scan again.`,
+        `${stoppedAtKnownBids ? `Reached already-read bids on page ${page}; older pages were skipped` : fullScan ? `Daily full scan complete: all ${page} pages read` : "Selected category scan complete"}. Checked ${checked} bids; ${opportunitySaveSummary(saved, created, updated, rejected.api, apiReasons)}; ${corrigendaFound} with a corrigendum.${recheckSummary} Select the next category manually and scan again.`,
         { page, saved, checked },
       );
       sessionStorage.removeItem("acxxelOpportunityResume");
