@@ -126,8 +126,9 @@ export default function UserAssignedBids({ mode = "participate" }) {
           <td className="min-w-48 px-3 py-3 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
           <CorrigendumCell row={row} className="px-3 py-3" />
           {representationPage && <td className="px-3 py-3 text-center">
-            <button type="button" onClick={() => setViewReasonRow(row)} title="View reason" aria-label={`View reason for ${row.bid_no}`}
-              className="inline-flex rounded-lg p-2 text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800"><FaEye /></button>
+            {/* Blue when a reason was given, red when none was, as on admin's Representation Bids. */}
+            <button type="button" onClick={() => setViewReasonRow(row)} title={row.representation_reason ? "View reason" : "No reason given"} aria-label={`View reason for ${row.bid_no}`}
+              className={`inline-flex rounded-lg p-2 ${row.representation_reason ? "text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800" : "text-red-600 hover:bg-red-50 hover:text-red-800"}`}><FaEye /></button>
           </td>}
           {representationPage && <td className="px-3 py-3">
             {/* Checked against the representation Google Sheet. */}

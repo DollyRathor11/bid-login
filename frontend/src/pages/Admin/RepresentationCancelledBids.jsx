@@ -110,9 +110,10 @@ export default function RepresentationCancelledBids() {
                 <td className="break-words px-4 py-3 text-left text-sm font-semibold text-slate-800">{row.assigned_to || "—"}</td>
                 <DateCell value={row.cancelled_at} className="px-4 py-3 text-left" />
                 <td className="px-4 py-3 text-center">
-                  <button type="button" onClick={() => setShown({ title: "Cancel Reason", bidNo: row.bid_no, text: row.reason })}
-                    title="View the cancel reason" aria-label={`View cancel reason for ${row.bid_no}`}
-                    className="inline-flex rounded-lg p-2 text-red-600 hover:bg-red-50 hover:text-red-800"><FaEye /></button>
+                  {/* Blue when a cancel reason was written, red when none was, as on Representation Bids. */}
+                  <button type="button" onClick={() => setShown({ title: "Cancel Reason", bidNo: row.bid_no, text: row.reason?.trim() || "No reason was given for this bid." })}
+                    title={row.reason?.trim() ? "View the cancel reason" : "No reason given"} aria-label={`View cancel reason for ${row.bid_no}`}
+                    className={`inline-flex rounded-lg p-2 ${row.reason?.trim() ? "text-indigo-600 hover:bg-indigo-50 hover:text-indigo-800" : "text-red-600 hover:bg-red-50 hover:text-red-800"}`}><FaEye /></button>
                 </td>
                 <td className="px-2 py-3 text-center">
                   <button type="button" onClick={() => revive(row)} disabled={reviving === row.id}
