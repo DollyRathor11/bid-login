@@ -73,8 +73,15 @@ def _fetch(url, timeout=TIMEOUT_SECONDS):
     raise ValueError("too many redirects")
 
 
+BID_NO_PATTERN = re.compile(r"GEM/\d{4}/[A-Z]/\d+")
+
+
 def _bid_key(value):
-    return str(value or "").strip().upper()
+    """GEM/2026/B/123 from a cell, also when it has spaces inside or text
+    around it ("GEM/2026/B/ 123", "GEM/2026/B/123 (bunch)")."""
+    text = str(value or "").strip().upper()
+    match = BID_NO_PATTERN.match(re.sub(r"\s+", "", text))
+    return match.group(0) if match else text
 
 
 def is_filed(status):
@@ -100,26 +107,55 @@ def _column(header, *names):
     return None
 
 
-def parse_tabs(tabs):
+def _is_bid(value):
+    return _bid_key(value).startswith("GEM/")
+
+
+def parse_tabs(tabs, problems=None):
     """{BID NO: {"status", "issues", "filed", "tab"}} from (tab title, rows)
-    pairs, rows as lists of cell values with the header row first."""
+    pairs, rows as lists of cell values with the header row first.
+
+    No bid row is skipped for how the tab is laid out: the header is the
+    first row naming "Bid No" or a status column (a tab once had 842 typed
+    over "Bid No" and none of its 173 bids were read); the bid numbers are
+    read from the column holding most GEM/ numbers, whatever its heading;
+    a row whose bid number moved to another column is read from there. A tab
+    read without its status column, or without a header at all, is added to
+    problems (a list) so it can be fixed in the sheet."""
     found = {}
+    problems = [] if problems is None else problems
     for title, rows in tabs:
-        rows = iter(rows)
-        header = None
-        for row in rows:  # the header is the first row naming "Bid No"
+        rows = [list(row) for row in rows]
+        header, start = [], 0
+        for index, row in enumerate(rows[:20]):
             cells = [str(cell or "").strip().lower() for cell in row]
-            if any(cell == "bid no" or cell.startswith("bid no") for cell in cells):
-                header = cells
+            if any(cell.startswith("bid no") or "status" in cell for cell in cells):
+                header, start = cells, index + 1
                 break
-        if header is None:
+        rows = rows[start:]
+        counts = {}
+        for row in rows:
+            for index, value in enumerate(row):
+                if _is_bid(value):
+                    counts[index] = counts.get(index, 0) + 1
+        if not counts:
             continue
         bid_col = _column(header, "bid no")
+        if counts.get(bid_col, 0) < max(counts.values()):
+            bid_col = max(counts, key=counts.get)
         status_col = _column(header, "representation status")
+        if status_col is None:
+            status_col = _column(header, "status")
         issues_col = _column(header, "restrictive issues")
+        if not header:
+            problems.append(f"{title}: no header row; bids read without a status")
+        elif status_col is None:
+            problems.append(f"{title}: no Representation status column")
         for row in rows:
-            row = list(row)
-            bid_no = _bid_key(row[bid_col] if bid_col < len(row) else "")
+            value = row[bid_col] if bid_col < len(row) else ""
+            if not _is_bid(value):
+                value = next((cell for cell in row if _is_bid(cell)), "")
+            bid_no = _bid_key(value)
             if not bid_no.startswith("GEM/"):
                 continue
             cell = lambda col: str(row[col] or "").strip() if col is not None and col < len(row) else ""
@@ -132,13 +168,15 @@ def parse_tabs(tabs):
     return found
 
 
-def parse_workbook(data):
-    """The sheet's rows by bid number from the downloaded .xlsx bytes."""
+def parse_workbook(data, problems=None):
+    """The sheet's rows by bid number from the downloaded .xlsx bytes: every
+    tab in the file, whatever it is named, new tabs included."""
     from openpyxl import load_workbook
 
     workbook = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
     try:
-        return parse_tabs((sheet.title, sheet.iter_rows(values_only=True)) for sheet in workbook.worksheets)
+        return parse_tabs(((sheet.title, sheet.iter_rows(values_only=True)) for sheet in workbook.worksheets),
+                          problems)
     finally:
         workbook.close()
 
@@ -168,7 +206,10 @@ def refresh():
     read if it fails. Returns whether the read worked."""
     now = time.time()
     try:
-        rows = parse_workbook(_fetch(SHEET_XLSX_URL))
+        problems = []
+        rows = parse_workbook(_fetch(SHEET_XLSX_URL), problems)
+        for problem in problems:
+            logger.warning("Representation sheet tab read without a status: %s", problem)
         if not rows:
             raise ValueError("no bids found: the sheet is not shared or its headers changed")
         state = {"rows": rows, "read_at": now, "ok": True, "next_read_at": now + CACHE_SECONDS}
