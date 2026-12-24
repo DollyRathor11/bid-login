@@ -35,10 +35,47 @@ class ParseTabsTests(SimpleTestCase):
             ("Bunch bids", [["Bid No", "Item 1"], ["GEM/2026/B/3", "Desktop"]]),
             ("Notes", [["no header here"], ["GEM/2026/B/4"]]),
         ])
-        self.assertEqual(set(rows), {"GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3"})
+        # A tab without a header still gives its bids (without a status).
+        self.assertEqual(set(rows), {"GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3", "GEM/2026/B/4"})
+        self.assertEqual(rows["GEM/2026/B/4"]["status"], "")
         self.assertEqual(rows["GEM/2026/B/2"], {"status": "Filed 19-12-2026", "issues": "Brand named",
                                                 "filed": True, "tab": "Desktop 17-19Dec"})
         self.assertEqual(rows["GEM/2026/B/3"]["status"], "")
+
+    def test_tab_whose_bid_no_heading_was_typed_over_is_read(self):
+        rows = sheet.parse_tabs([
+            ("Desktop+AIO+Adv 21-23Dec", [
+                [842.0, "Bid Date", "Restrictive issues", "Representation status"],
+                ["GEM/2026/B/8425061", "22-12", "MII No", "Filed 23-12-2026 - verified in My Representations"],
+                ["GEM/2026/B/8424657", "22-12", "", "Not filed - no restrictive ATC"],
+            ]),
+        ])
+        self.assertTrue(rows["GEM/2026/B/8425061"]["filed"])
+        self.assertEqual(rows["GEM/2026/B/8425061"]["issues"], "MII No")
+        self.assertFalse(rows["GEM/2026/B/8424657"]["filed"])
+
+    def test_a_new_tab_laid_out_differently_loses_no_bid(self):
+        problems = []
+        rows = sheet.parse_tabs([
+            ("Any new name 25-27Dec", [
+                ["Run of 25 Dec"], [],  # title lines above the header
+                ["S.No", "GeM Bid", "Status of Representation", "Notes"],
+                [1, "GEM/2026/B/101", "Filed 25-12-2026", "cites GEM/2026/B/999"],
+                [2, " gem/2026/b/ 102 ", "Not filed - bunch bid (excluded)", ""],
+                [3, "GEM/2026/B/103 (bunch)", "", ""],
+                ["GEM/2026/B/104", "", "Filed 26-12-2026", ""],  # bid in another column
+            ]),
+        ], problems)
+        self.assertEqual(set(rows), {"GEM/2026/B/101", "GEM/2026/B/102", "GEM/2026/B/103", "GEM/2026/B/104"})
+        self.assertTrue(rows["GEM/2026/B/101"]["filed"])
+        self.assertFalse(rows["GEM/2026/B/102"]["filed"])
+        self.assertTrue(rows["GEM/2026/B/104"]["filed"])
+        self.assertEqual(problems, [])
+
+    def test_tab_without_a_status_column_is_reported(self):
+        problems = []
+        sheet.parse_tabs([("Bunch bids", [["Bid No", "Item 1"], ["GEM/2026/B/3", "Desktop"]])], problems)
+        self.assertEqual(problems, ["Bunch bids: no Representation status column"])
 
     def test_filed_tab_wins_over_other_tabs(self):
         rows = sheet.parse_tabs([
