@@ -86,7 +86,7 @@ function knownBidHelpers() {
   assert.ok(start >= 0 && end > start, "known-bid helpers must remain discoverable");
   const context = {};
   vm.runInNewContext(
-    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, OPPORTUNITY_KNOWN_BID_TTL_MS };`,
+    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, fullScanDue, OPPORTUNITY_KNOWN_BID_TTL_MS, OPPORTUNITY_FULL_SCAN_EVERY_MS };`,
     context,
   );
   return context.helpers;
@@ -366,6 +366,26 @@ test("completed runs add their bids to the known list and very old entries expir
   assert.deepEqual(Object.keys(merged).sort(), ["fresh", "kept"]);
 });
 
+test("a bid rejected for a reason that can change is read again by the next scan", () => {
+  const { mergeKnownBids } = knownBidHelpers();
+  const now = 1000;
+  const log = {
+    over120: { reason: "over120" }, unreadQty: { reason: "quantity_unread" }, apiDate: { reason: "invalid_date" },
+    product: { reason: "product" }, pac: { reason: "pac" },
+  };
+  const run = { over120: now, unreadQty: now, apiDate: now, product: now, pac: now, saved: now };
+  assert.deepEqual(Object.keys(mergeKnownBids({}, run, now, log)).sort(), ["pac", "product", "saved"]);
+});
+
+test("each category set gets one full scan a day", () => {
+  const { fullScanDue, OPPORTUNITY_FULL_SCAN_EVERY_MS } = knownBidHelpers();
+  const now = 10 * OPPORTUNITY_FULL_SCAN_EVERY_MS;
+  assert.equal(fullScanDue({}, "Desktop", now), true);
+  assert.equal(fullScanDue({ Desktop: now - 1000 }, "Desktop", now), false);
+  assert.equal(fullScanDue({ Desktop: now - OPPORTUNITY_FULL_SCAN_EVERY_MS }, "Desktop", now), true);
+  assert.equal(fullScanDue({ Desktop: now - 1000 }, "Toner", now), true);
+});
+
 test("accepts ongoing bids that started more than three days ago", () => {
   const dateStart = source.indexOf("function dateFrom");
   const parserStart = source.indexOf("const OPPORTUNITY_PRODUCTS");
@@ -379,12 +399,12 @@ test("opportunity scan stops after two pages of already-read bids and skips read
   const end = source.indexOf("async function waitForBidCards", start);
   const scan = source.slice(start, end);
   assert.match(scan, /const latestFirst = await applyOpportunityFilters\(\)/);
-  assert.match(scan, /latestFirst && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
+  assert.match(scan, /latestFirst && !fullScan && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
   assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card)"));
   assert.match(scan, /if \(knownBids\[bidNo\] \|\| runBids\[bidNo\]\) continue;/);
   // Only a completed scan may mark its bids as known.
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf('"complete"'));
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf("catch (error)"));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf('"complete"'));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf("catch (error)"));
 });
 
 test("saves each eligible opportunity immediately and preserves checked progress", () => {
@@ -835,7 +855,7 @@ test("completed opportunity scans re-check saved bids for a later corrigendum", 
 
   const scanStart = source.indexOf("async function scanOpportunityPages");
   const scan = source.slice(scanStart, source.indexOf("async function waitForBidCards", scanStart));
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf("recheckSavedCorrigenda(runBids"));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf("recheckSavedCorrigenda(runBids"));
   assert.ok(scan.indexOf("recheckSavedCorrigenda(runBids") < scan.indexOf('"complete"'));
 });
 
