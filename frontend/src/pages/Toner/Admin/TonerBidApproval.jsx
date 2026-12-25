@@ -19,6 +19,7 @@ import { priceInputValue } from "../../../utils/price";
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import RejectBidDialog from "../../../components/Admin/RejectBidDialog";
+import BidSearchBox, { filterByBidNo } from "../../../components/common/BidSearchBox";
 import ReviveBidButton from "../../../components/Admin/ReviveBidButton";
 
 const API_BASE = import.meta.env.VITE_API_URL;
