@@ -172,6 +172,8 @@ function App() {
           <Route path="component-rates/:product" element={<ComponentRates />} />
           <Route path="add-component/:product?" element={<AddComponent />} />
           <Route path="missed-bids" element={<MissedBids />} />
+          <Route path="representation-bids" element={<RepresentationBids />} />
+          <Route path="representation-cancelled-bids" element={<RepresentationCancelledBids />} />
           <Route path="bid-assignments" element={<AdminBidAssignments />} />
           <Route
             path="add-product"
