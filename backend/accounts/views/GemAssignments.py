@@ -27,7 +27,9 @@ VALID_STATUSES = {value for value, _ in GemBidAssignment.STATUS_CHOICES}
 
 
 def complete_user_assignment_for_bid(bid_no, user=None):
-    """Complete an assignment only after the bid has been approved by admin."""
+    """Complete an assignment once admin has decided the whole bid as
+    participated (see _bid_decision): a bunch only when its last product is
+    approved, not on its first approval."""
     normalized_bid_no = str(bid_no or "").strip()
     if not normalized_bid_no:
         return 0
@@ -40,6 +42,10 @@ def complete_user_assignment_for_bid(bid_no, user=None):
     if user is not None:
         rows = rows.filter(assigned_to=user)
     rows = list(rows)
+    if not rows:
+        return 0
+    products = _product_decisions([normalized_bid_no]).get(normalized_bid_no.upper(), {})
+    rows = [row for row in rows if _bid_decision(row.opportunity, products) == "participated"]
     if not rows:
         return 0
     now = timezone.now()
@@ -89,6 +95,83 @@ def _approved_bid_nos(bid_nos):
             for value in _matching_bid_nos(queryset, wanted).values_list("bid_no", flat=True)
         )
     return approved
+
+
+# The pricing table each bid product is priced in; A3 MFP, Scanner and
+# Plotter are priced as Printer. UPS is left out: a bunch's UPS counts only
+# when a UPS pricing was made for it (see _product_decisions).
+PRICED_AS = {
+    "desktop": "desktop", "workstation": "workstation", "aio": "aio", "toner": "toner",
+    "printer": "printer", "a3_mfp": "printer", "scanner": "printer", "plotter": "printer",
+}
+
+
+def _product_decisions(bid_nos):
+    """{BID NO: {product: "approved" | "rejected" | "open"}}, from the product
+    bids made for these bid numbers (upper-cased and stripped): what admin
+    decided on each product. "rejected" is the final "Reject Bid", never
+    AIO/Toner's sent-back-for-re-analysis."""
+    from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return {}
+    ensure_aio_table()
+    ensure_toner_table()
+    rank = {"open": 0, "rejected": 1, "approved": 2}
+    found = {}
+    for product, model, field in (
+        ("desktop", DesktopBid, "review_status"), ("workstation", WorkstationBid, "review_status"),
+        ("printer", PrinterBid, "review_status"), ("aio", AioBid, "status"), ("toner", TonerBid, "status"),
+        ("ups", UpsBid, "status"),
+    ):
+        for bid_no, value in _matching_bid_nos(model.objects.all(), wanted).values_list("bid_no", field):
+            decision = "approved" if value == "approved" else "rejected" if value == BID_REJECTED else "open"
+            products = found.setdefault(str(bid_no).strip().upper(), {})
+            if rank[decision] >= rank[products.get(product, "open")]:
+                products[product] = decision
+    return found
+
+
+def _bid_products(opportunity):
+    """The priced products a bid holds, from the item list the scan saved."""
+    from .GemOpportunityRules import classify_opportunity_item
+
+    classification = classify_opportunity_item(opportunity.product_name, getattr(opportunity, "schedule_wise", False))
+    types = classification["product_types"] if classification else [getattr(opportunity, "product_type", "")]
+    return {PRICED_AS[value] for value in types if value in PRICED_AS}
+
+
+def _bid_decision(opportunity, products):
+    """What admin decided on a bid, from its products' decisions:
+    "participated", "rejected" or "open" (not decided yet).
+
+    A single or bunch bid is rejected as a whole once any one product is
+    finally rejected ("Reject Bid"), and participated once every product is
+    approved. A schedule-wise (item wise) bunch is not cancelled by one
+    rejected product: it is decided once every product is approved or
+    rejected, participated when at least one was approved. Until then, with
+    a product still with the analyser or never priced, the bid is open: in
+    Bid To Be Participated until its End Date, then missed."""
+    needed = _bid_products(opportunity) | set(products)
+    decided = [products.get(product, "open") for product in needed]
+    if not getattr(opportunity, "schedule_wise", False):
+        if "rejected" in decided:
+            return "rejected"
+        return "participated" if decided and all(value == "approved" for value in decided) else "open"
+    if not decided or "open" in decided:
+        return "open"
+    return "participated" if "approved" in decided else "rejected"
+
+
+def _undecided_rows(rows):
+    """The assignments admin has not decided yet (see _bid_decision): they
+    stay in Bid To Be Participated, and once ended are counted as missed."""
+    decisions = _product_decisions(row.opportunity.bid_no for row in rows)
+    return [row for row in rows
+            if _bid_decision(row.opportunity, decisions.get(row.opportunity.bid_no.strip().upper(), {})) == "open"]
 
 
 # Where a bid's pricing stands, for the user's Bid To Be Participated
@@ -165,7 +248,7 @@ def with_pricing_stage(data_rows):
 
 def user_visible_assignments(user=None):
     """A user's Bid To Be Participated: their assignments whose End Date has
-    not passed and which admin has not approved in any product yet."""
+    not passed and which admin has not decided yet (see _undecided_rows)."""
     latest_action = GemBidAssignmentHistory.objects.filter(assignment_id=OuterRef("pk")).order_by("-changed_at", "-id").values("action")[:1]
     queryset = (
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
@@ -177,8 +260,7 @@ def user_visible_assignments(user=None):
     if user is not None:
         queryset = queryset.filter(assigned_to=user)
     rows = list(queryset)
-    approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
-    return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
+    return _undecided_rows(rows)
 
 
 # Bids Missed counts only bids whose End Date falls on or after this
@@ -188,14 +270,13 @@ MISSED_FROM = datetime(2026, 12, 15, 16, 0, tzinfo=dt_timezone(timedelta(hours=5
 
 def missed_assignments():
     """Assigned bids whose End Date passed without being participated
-    (or approved in any product): the bid was missed."""
+    nor decided by admin (see _undecided_rows): the bid was missed."""
     rows = list(
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
         .exclude(status__in=["participated", "skipped"])
     )
-    approved = _approved_bid_nos(row.opportunity.bid_no for row in rows)
-    return [row for row in rows if row.opportunity.bid_no.strip().upper() not in approved]
+    return _undecided_rows(rows)
 
 
 def _category(value):
