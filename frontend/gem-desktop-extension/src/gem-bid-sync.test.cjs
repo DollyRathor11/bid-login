@@ -655,6 +655,84 @@ async function runDisqualifiedScenario({ unread = 0, saveFails = 0, pages = 1, c
   return { events, reads, saves, advances, error };
 }
 
+async function runCombinedScenario({ clarificationFails = 0, resume = null } = {}) {
+  const start = source.indexOf('async function scanAllPages(resume = null)');
+  const end = source.indexOf('\n  const OPPORTUNITY_PRODUCTS', start);
+  assert.ok(start > 0 && end > start);
+  const bidNo = 'GEM/2026/B/7782662';
+  const events = [];
+  const saves = [];
+  let clarificationAttempts = 0;
+  const context = {
+    syncing: false, activeScanType: '', stopRequested: false, pauseRequested: false, disqualifiedScanMode: 'combined',
+    listScanPartsDone: new Set(), resume,
+    progress: async (status, message, extra) => events.push({ status, message, ...extra }),
+    applyCompleteBidListFilter: async () => {}, sleep: async () => {},
+    sessionStorage: { setItem: () => {}, removeItem: () => {}, getItem: () => null },
+    stopIfRequested: () => {}, waitWhilePaused: async () => {},
+    waitForBidCards: async () => [{ bidNo }], paginationTotalPages: () => 1,
+    disqualifiedSaveSummary: () => 'summary', isValidDisqualificationDate: () => true,
+    // Mirrors extractCombinedPage: a half already saved is not read again.
+    extractCombinedPage: async (callback, processed) => {
+      if (processed.has(bidNo)) return;
+      const done = context.listScanPartsDone;
+      await callback({
+        bid_no: bidNo,
+        disqualified: done.has(`d:${bidNo}`) ? null
+          : { bid_no: bidNo, evaluation_read: true, is_disqualified: true, disqualified_at: '2026-09-10T10:46:47Z' },
+        clarification: done.has(`c:${bidNo}`) ? null
+          : { bid_no: bidNo, has_clarification: true, is_pending: true, clarification_status: 'Pending Clarification' },
+      }, 1, 1);
+    },
+    runtimeMessage: async ({ type }) => {
+      if (type === 'SAVE_GEM_CLARIFICATIONS' && ++clarificationAttempts <= clarificationFails) {
+        return { saved: 0, rejections: [{ reason: 'temporary failure' }] };
+      }
+      saves.push(type);
+      return { saved: 1, created: 1, updated: 0, frontendVisible: true };
+    },
+    advancePageWithRecovery: async () => ({ advanced: false, reason: 'end' }),
+  };
+  vm.runInNewContext(`${source.slice(start, end)}; task = scanAllPages(resume);`, context);
+  let error;
+  try { await context.task; } catch (caught) { error = caught; }
+  return { events, saves, error, partsDone: context.listScanPartsDone, bidNo };
+}
+
+test('combined scan saves both the disqualification and the clarification of a bid in one pass', async () => {
+  const run = await runCombinedScenario();
+  assert.equal(run.error, undefined);
+  assert.deepEqual([...run.saves].sort(), ['SAVE_GEM_BID_RESULTS', 'SAVE_GEM_CLARIFICATIONS']);
+  assert.equal(run.events.at(-1).status, 'complete');
+  assert.equal(run.events.at(-1).saved, 2);
+  assert.equal(run.events.at(-1).checked, 1);
+});
+
+test('combined scan: a failed clarification keeps the bid pending; a retry saves only that half', async () => {
+  const first = await runCombinedScenario({ clarificationFails: 3 });
+  assert.ok(first.error, 'the scan must not report complete while a half is unsaved');
+  assert.deepEqual(first.saves, ['SAVE_GEM_BID_RESULTS']);
+  const last = first.events.at(-1);
+  assert.equal(last.status, 'failed');
+  assert.equal(last.pending.length, 1);
+  assert.match(last.pending[0].reason, /^Clarification: /);
+  assert.equal(first.partsDone.has(`d:${first.bidNo}`), true);
+  assert.equal(first.partsDone.has(`c:${first.bidNo}`), false);
+
+  const retry = await runCombinedScenario({ resume: { page: 1, partsDone: [...first.partsDone] } });
+  assert.equal(retry.error, undefined);
+  assert.deepEqual(retry.saves, ['SAVE_GEM_CLARIFICATIONS']);
+  assert.equal(retry.events.at(-1).status, 'complete');
+});
+
+test('the popup has one button for the disqualified and clarification scans', () => {
+  const popupHtml = fs.readFileSync(path.join(__dirname, 'bid_project_part B', 'popup.html'), 'utf8');
+  const popupJs = fs.readFileSync(path.join(__dirname, 'popup.js'), 'utf8');
+  assert.match(popupHtml, /id="sync-bids"[^>]*>Scan Disqualified \+ Clarification</);
+  assert.doesNotMatch(popupHtml, /sync-clarifications/);
+  assert.match(popupJs, /startListScan\("combined"\)/);
+});
+
 test('retains unread technical status for a later pass without hammering GeM', async () => {
   const run = await runDisqualifiedScenario({ unread: 1 });
   assert.ok(run.error);

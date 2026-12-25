@@ -1,7 +1,6 @@
 const state = document.getElementById("state");
 const message = document.getElementById("message");
 const syncButton = document.getElementById("sync-bids");
-const clarificationButton = document.getElementById("sync-clarifications");
 const counterOfferButton = document.getElementById("sync-counter-offers");
 const counterOfferState = document.getElementById("counter-offer-state");
 const pauseCounterOfferButton = document.getElementById("pause-counter-offers");
@@ -86,10 +85,10 @@ function showSyncState(sync) {
     ? "Sync paused..."
     : sync?.status === "recovering" ? "Recovering scan..." : "Scan running...";
   const mode = sync?.mode || "disqualified";
+  // One button scans disqualifications and clarifications together; it also
+  // shows a single-kind scan (the automatic one, or a retry of an older scan).
   syncButton.disabled = !acxxelConnected || active;
-  syncButton.textContent = active && mode === "disqualified" ? runningLabel : "Scan Disqualified Bid";
-  clarificationButton.disabled = !acxxelConnected || active;
-  clarificationButton.textContent = active && mode === "clarification" ? runningLabel : "Scan Clarification";
+  syncButton.textContent = active && mode !== "counteroffer" ? runningLabel : "Scan Disqualified + Clarification";
   counterOfferButton.disabled = !acxxelConnected || active;
   counterOfferButton.textContent = active && mode === "counteroffer" ? runningLabel : "Scan Counter Offer";
 
@@ -160,16 +159,14 @@ function refreshSyncState() {
 
 function startListScan(mode) {
   syncButton.disabled = true;
-  clarificationButton.disabled = true;
   counterOfferButton.disabled = true;
-  syncState.textContent = mode === "clarification" ? "Starting GeM clarification sync..."
+  syncState.textContent = mode === "combined" ? "Starting GeM disqualified + clarification sync..."
     : mode === "counteroffer" ? "Starting GeM counter offer sync..." : "Starting GeM bid sync...";
   chrome.runtime.sendMessage({ type: "START_GEM_BID_SYNC", mode }, (response) => {
     if (chrome.runtime.lastError || !response?.ok) {
       syncState.className = "sync-state failed";
       syncState.textContent = chrome.runtime.lastError?.message || response?.error || "Unable to start sync.";
       syncButton.disabled = false;
-      clarificationButton.disabled = false;
       counterOfferButton.disabled = false;
       return;
     }
@@ -179,8 +176,7 @@ function startListScan(mode) {
   });
 }
 
-syncButton.addEventListener("click", () => startListScan("disqualified"));
-clarificationButton.addEventListener("click", () => startListScan("clarification"));
+syncButton.addEventListener("click", () => startListScan("combined"));
 counterOfferButton.addEventListener("click", () => startListScan("counteroffer"));
 
 opportunityButton.addEventListener("click", () => {
