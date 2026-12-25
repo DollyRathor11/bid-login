@@ -8,10 +8,15 @@
   // The disqualified scan's walk over the seller list also serves the
   // Clarification scan ("clarification"), which reads Clarification History,
   // and the Counter Offer scan ("counteroffer"), which reads Online Price Match.
+  // "combined" reads both the disqualification and the Clarification History
+  // of every bid in one walk over the list.
   let disqualifiedScanMode = "disqualified";
-  const LIST_SCAN_MODES = new Set(["disqualified", "clarification", "counteroffer"]);
+  const LIST_SCAN_MODES = new Set(["disqualified", "clarification", "counteroffer", "combined"]);
   const listScanMode = (value) => (LIST_SCAN_MODES.has(value) ? value : "disqualified");
-  const LIST_SCAN_PREFIX = { clarification: "[Clarification]", counteroffer: "[Counter Offer]" };
+  const LIST_SCAN_PREFIX = { clarification: "[Clarification]", counteroffer: "[Counter Offer]", combined: "[Disqualified + Clarification]" };
+  // In a combined scan, the halves ("d:<bid>", "c:<bid>") already saved, so a
+  // retry or an automatic reload does not read or save them again.
+  let listScanPartsDone = new Set();
   // Where a running Bid To Be Participated scan would continue; reported with
   // every progress update so Retry Scan can restart from that page.
   let opportunityRetryState = null;
@@ -796,58 +801,66 @@
     return { card: latestCard, status: "", read: false, error: `View Bid Results did not reveal a recognized technical status. Card: ${text(latestCard).slice(0, 900)}` };
   }
 
+  // Opening and closing a GeM popup can make Angular replace every row.
+  // Always reacquire the current card instead of using a detached snapshot.
+  function liveCardFor(bidNo, card) {
+    return currentCards().find((item) => item.bidNo === bidNo)?.card || card;
+  }
+
   async function extractPage(onRecord, processed = new Set()) {
     const cards = currentCards();
     const results = [];
     for (const { bidNo, card } of cards) {
       stopIfRequested();
       if (processed.has(bidNo)) continue;
-      // Opening and closing evaluation history can make Angular replace every row.
-      // Always reacquire the current card instead of using a detached snapshot.
-      const currentCard = currentCards().find((item) => item.bidNo === bidNo)?.card || card;
-      // Disqualified tracking follows the status printed on the seller-list
-      // card. Do not open View Bid Results for Evaluated, Qualified, Pending,
-      // or status-less cards: those requests add load to GeM and this scan is
-      // only meant to persist explicitly disqualified bids.
-      const listedStatus = visibleTechnicalStatus(currentCard);
-      const evaluation = {
-        card: currentCard,
-        status: listedStatus,
-        read: true,
-        error: "",
-      };
-      const liveCard = evaluation.card;
-      const raw = text(liveCard);
-      const isDisqualified = evaluation.read && /disqualified/i.test(evaluation.status);
-      const historyResult = isDisqualified ? await historyFor(liveCard) : { rows: [], error: "" };
-      const history = historyResult.rows;
-      const disqualifiedEvent = history.find((row) => /disqualified/i.test(row.status));
-      const disqualifiedDate = disqualifiedEvent?.date_time
-        || dateFrom(valueAfterLabel(raw, ["Disqualified Date", "Disqualification Date"]));
-      const quantityText = valueAfterLabel(raw, ["Quantity"]);
-      const itemName = valueAfterLabel(raw, ["Items", "Item", "Product Name", "Product"])
-        .replace(/^s\s*:\s*/i, "");
-      const result = {
-        bid_no: bidNo,
-        product_type: productType(raw, itemName),
-        item_name: itemName,
-        quantity: Number((quantityText.match(/\d+/) || [])[0]) || null,
-        department: valueAfterLabel(raw, ["Department Name And Address", "Department Name & Address", "Department"]),
-        start_date: dateFrom(valueAfterLabel(raw, ["Start Date", "Bid Start Date"])),
-        end_date: dateFrom(valueAfterLabel(raw, ["End Date", "Bid End Date"])),
-        status: valueAfterLabel(raw, ["Bid/RA Status", "Status"]),
-        technical_status: evaluation.read ? evaluation.status : valueAfterLabel(raw, ["Technical Status"]),
-        evaluation_read: evaluation.read,
-        evaluation_error: evaluation.error || "",
-        is_disqualified: isDisqualified,
-        disqualified_at: disqualifiedDate || "",
-        history,
-        history_sync_error: historyResult.error || "",
-      };
+      const result = await readDisqualifiedCard(bidNo, liveCardFor(bidNo, card));
       results.push(result);
       if (onRecord) await onRecord(result, results.length, cards.length);
     }
     return results;
+  }
+
+  async function readDisqualifiedCard(bidNo, currentCard) {
+    // Disqualified tracking follows the status printed on the seller-list
+    // card. Do not open View Bid Results for Evaluated, Qualified, Pending,
+    // or status-less cards: those requests add load to GeM and this scan is
+    // only meant to persist explicitly disqualified bids.
+    const listedStatus = visibleTechnicalStatus(currentCard);
+    const evaluation = {
+      card: currentCard,
+      status: listedStatus,
+      read: true,
+      error: "",
+    };
+    const liveCard = evaluation.card;
+    const raw = text(liveCard);
+    const isDisqualified = evaluation.read && /disqualified/i.test(evaluation.status);
+    const historyResult = isDisqualified ? await historyFor(liveCard) : { rows: [], error: "" };
+    const history = historyResult.rows;
+    const disqualifiedEvent = history.find((row) => /disqualified/i.test(row.status));
+    const disqualifiedDate = disqualifiedEvent?.date_time
+      || dateFrom(valueAfterLabel(raw, ["Disqualified Date", "Disqualification Date"]));
+    const quantityText = valueAfterLabel(raw, ["Quantity"]);
+    const itemName = valueAfterLabel(raw, ["Items", "Item", "Product Name", "Product"])
+      .replace(/^s\s*:\s*/i, "");
+    const result = {
+      bid_no: bidNo,
+      product_type: productType(raw, itemName),
+      item_name: itemName,
+      quantity: Number((quantityText.match(/\d+/) || [])[0]) || null,
+      department: valueAfterLabel(raw, ["Department Name And Address", "Department Name & Address", "Department"]),
+      start_date: dateFrom(valueAfterLabel(raw, ["Start Date", "Bid Start Date"])),
+      end_date: dateFrom(valueAfterLabel(raw, ["End Date", "Bid End Date"])),
+      status: valueAfterLabel(raw, ["Bid/RA Status", "Status"]),
+      technical_status: evaluation.read ? evaluation.status : valueAfterLabel(raw, ["Technical Status"]),
+      evaluation_read: evaluation.read,
+      evaluation_error: evaluation.error || "",
+      is_disqualified: isDisqualified,
+      disqualified_at: disqualifiedDate || "",
+      history,
+      history_sync_error: historyResult.error || "",
+    };
+    return result;
   }
 
   const CLARIFICATION_STATUS_PATTERN = /pending\s+clarification|clarification\s+(?:sought|pending|requested|submitted|responded|replied|received|closed)/i;
@@ -1286,53 +1299,78 @@
     for (const { bidNo, card } of cards) {
       stopIfRequested();
       if (processed.has(bidNo)) continue;
-      const liveCard = currentCards().find((item) => item.bidNo === bidNo)?.card || card;
-      const raw = text(liveCard);
-      const cardStatus = (raw.match(CLARIFICATION_STATUS_PATTERN) || [""])[0];
-      const hasClarification = /clarification\s+history/i.test(raw) || Boolean(cardStatus);
-      // Only pending clarifications are tracked. A card that already says the
-      // clarification was submitted/closed is not opened at all.
-      const cardClosed = Boolean(cardStatus) && !/pending|sought|requested|awaiting/i.test(cardStatus);
-      const historyResult = hasClarification && !cardClosed
-        ? await clarificationHistoryFor(liveCard)
-        : { rows: [], error: "" };
-      const summary = clarificationSummary(historyResult.rows, cardStatus);
-      // A pending clarification also has a "Clarification Request Details"
-      // popup with the last date for the seller's response. It is extra
-      // detail: failing to read it never blocks saving the history.
-      const detailsResult = summary.is_pending && !historyResult.error
-        ? await clarificationDetailsFor(liveCard)
-        : { rows: [], error: "" };
-      const lastDateKey = (row) => Object.keys(row).find((key) => /last\s+date/i.test(key));
-      const lastResponseDate = detailsResult.rows
-        .map((row) => dateFrom(row[lastDateKey(row)] || ""))
-        .filter(Boolean)
-        .sort()
-        .pop() || "";
-      const itemName = valueAfterLabel(raw, ["Items", "Item", "Product Name", "Product"]).replace(/^s\s*:\s*/i, "");
-      const quantityText = valueAfterLabel(raw, ["Quantity"]);
-      const result = {
-        bid_no: bidNo,
-        product_type: productType(raw, itemName),
-        item_name: itemName,
-        quantity: Number((quantityText.match(/\d+/) || [])[0]) || null,
-        department: valueAfterLabel(raw, ["Department Name And Address", "Department Name & Address", "Department"]),
-        start_date: dateFrom(valueAfterLabel(raw, ["Start Date", "Bid Start Date"])),
-        end_date: dateFrom(valueAfterLabel(raw, ["End Date", "Bid End Date"])),
-        status: valueAfterLabel(raw, ["Bid/RA Status", "Status"]),
-        technical_status: visibleTechnicalStatus(liveCard),
-        has_clarification: hasClarification && (historyResult.rows.length > 0 || Boolean(cardStatus)),
-        history: historyResult.rows,
-        history_sync_error: historyResult.error,
-        request_details: detailsResult.rows,
-        request_details_error: detailsResult.error,
-        last_response_date: lastResponseDate,
-        ...summary,
-      };
+      const result = await readClarificationCard(bidNo, liveCardFor(bidNo, card));
       results.push(result);
       if (onRecord) await onRecord(result, results.length, cards.length);
     }
     return results;
+  }
+
+  // One walk for both scans: each card's disqualification and its
+  // Clarification History are read before moving to the next card. A half
+  // already saved (after a retry or reload) is not read again.
+  async function extractCombinedPage(onRecord, processed = new Set()) {
+    const cards = currentCards();
+    const results = [];
+    for (const { bidNo, card } of cards) {
+      stopIfRequested();
+      if (processed.has(bidNo)) continue;
+      const disqualified = listScanPartsDone.has(`d:${bidNo}`)
+        ? null : await readDisqualifiedCard(bidNo, liveCardFor(bidNo, card));
+      stopIfRequested();
+      const clarification = listScanPartsDone.has(`c:${bidNo}`)
+        ? null : await readClarificationCard(bidNo, liveCardFor(bidNo, card));
+      const result = { bid_no: bidNo, disqualified, clarification };
+      results.push(result);
+      if (onRecord) await onRecord(result, results.length, cards.length);
+    }
+    return results;
+  }
+
+  async function readClarificationCard(bidNo, liveCard) {
+    const raw = text(liveCard);
+    const cardStatus = (raw.match(CLARIFICATION_STATUS_PATTERN) || [""])[0];
+    const hasClarification = /clarification\s+history/i.test(raw) || Boolean(cardStatus);
+    // Only pending clarifications are tracked. A card that already says the
+    // clarification was submitted/closed is not opened at all.
+    const cardClosed = Boolean(cardStatus) && !/pending|sought|requested|awaiting/i.test(cardStatus);
+    const historyResult = hasClarification && !cardClosed
+      ? await clarificationHistoryFor(liveCard)
+      : { rows: [], error: "" };
+    const summary = clarificationSummary(historyResult.rows, cardStatus);
+    // A pending clarification also has a "Clarification Request Details"
+    // popup with the last date for the seller's response. It is extra
+    // detail: failing to read it never blocks saving the history.
+    const detailsResult = summary.is_pending && !historyResult.error
+      ? await clarificationDetailsFor(liveCard)
+      : { rows: [], error: "" };
+    const lastDateKey = (row) => Object.keys(row).find((key) => /last\s+date/i.test(key));
+    const lastResponseDate = detailsResult.rows
+      .map((row) => dateFrom(row[lastDateKey(row)] || ""))
+      .filter(Boolean)
+      .sort()
+      .pop() || "";
+    const itemName = valueAfterLabel(raw, ["Items", "Item", "Product Name", "Product"]).replace(/^s\s*:\s*/i, "");
+    const quantityText = valueAfterLabel(raw, ["Quantity"]);
+    const result = {
+      bid_no: bidNo,
+      product_type: productType(raw, itemName),
+      item_name: itemName,
+      quantity: Number((quantityText.match(/\d+/) || [])[0]) || null,
+      department: valueAfterLabel(raw, ["Department Name And Address", "Department Name & Address", "Department"]),
+      start_date: dateFrom(valueAfterLabel(raw, ["Start Date", "Bid Start Date"])),
+      end_date: dateFrom(valueAfterLabel(raw, ["End Date", "Bid End Date"])),
+      status: valueAfterLabel(raw, ["Bid/RA Status", "Status"]),
+      technical_status: visibleTechnicalStatus(liveCard),
+      has_clarification: hasClarification && (historyResult.rows.length > 0 || Boolean(cardStatus)),
+      history: historyResult.rows,
+      history_sync_error: historyResult.error,
+      request_details: detailsResult.rows,
+      request_details_error: detailsResult.error,
+      last_response_date: lastResponseDate,
+      ...summary,
+    };
+    return result;
   }
 
   function enabled(node) {
@@ -1739,6 +1777,7 @@
   async function reloadAndResumeDisqualifiedScan(state, message) {
     sessionStorage.setItem("acxxelDisqualifiedResume", JSON.stringify({
       ...state, mode: disqualifiedScanMode, paused: pauseRequested, savedAt: Date.now(),
+      partsDone: [...listScanPartsDone],
     }));
     await progress("recovering", message, {
       page: state.page, saved: state.saved, rejected: state.rejected, checked: state.checked, pending: state.pending,
@@ -1799,6 +1838,8 @@
     if (resume?.mode) disqualifiedScanMode = listScanMode(resume.mode);
     const clarificationScan = disqualifiedScanMode === "clarification";
     const counterOfferScan = disqualifiedScanMode === "counteroffer";
+    const combinedScan = disqualifiedScanMode === "combined";
+    listScanPartsDone = new Set(combinedScan ? resume?.partsDone || [] : []);
     disqualifiedPending = [];
     stopRequested = false;
     // A GeM recovery reload must not silently undo the user's pause.
@@ -1867,6 +1908,100 @@
         }
         await sleep(1500);
       }
+      // Saves one bid's clarification; returns when nothing more is needed,
+      // throws when it must be retried.
+      const saveClarification = async (result, recordNumber, totalRecords) => {
+        if (result.history_sync_error) {
+          throw new Error(`Could not read Clarification History for ${result.bid_no}: ${result.history_sync_error}`);
+        }
+        if (!result.has_clarification) {
+          await progress("running", `Checked ${result.bid_no}: no clarification (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
+          return;
+        }
+        // Only pending clarifications are kept; a submitted or closed one
+        // is removed from the dashboard if it was there (best effort).
+        if (!result.is_pending) {
+          await runtimeMessage({ type: "SAVE_GEM_CLARIFICATIONS", results: [result] }).catch(() => {});
+          await progress("running", `Checked ${result.bid_no}: ${result.clarification_status || "clarification"} is not pending, not saved (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
+          return;
+        }
+        await progress("running", `Saving clarification bid ${result.bid_no}.`, { page, saved, rejected, checked });
+        let response = null;
+        for (let saveAttempt = 1; saveAttempt <= 3; saveAttempt += 1) {
+          response = await runtimeMessage({ type: "SAVE_GEM_CLARIFICATIONS", results: [result] });
+          if (response.saved === 1) break;
+          if ((response.rejections || []).some((item) => ["expired_only", "not_pending"].includes(item.reason))) break;
+          if (saveAttempt < 3) await sleep(saveAttempt * 2000);
+        }
+        const skipReason = (response.rejections || []).find((item) => ["expired_only", "not_pending"].includes(item.reason))?.reason;
+        if (skipReason) {
+          await progress("running", `Checked ${result.bid_no}: ${skipReason === "expired_only" ? "only expired clarification" : "clarification not pending"}, not saved (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
+          return;
+        }
+        if (response.saved !== 1) {
+          const reason = (response.rejections || []).map((item) => item.reason).join(", ");
+          throw new Error(`${result.bid_no}: clarification save not confirmed by dashboard API${reason ? ` (${reason})` : ""}.`);
+        }
+        saved += 1;
+        created += response.created || 0;
+        updated += response.updated || 0;
+        await progress("running", `Completed ${result.bid_no}: ${result.clarification_status} (${recordNumber}/${totalRecords} on page ${page}).${result.request_details_error ? ` Request details not read: ${result.request_details_error}` : ""}`, { page, saved, rejected, checked });
+        return;
+      };
+      // Saves one disqualified bid, under the same rule.
+      const saveDisqualified = async (result, recordNumber, totalRecords) => {
+        if (!result.evaluation_read) {
+          throw new Error(result.evaluation_error || "Technical status could not be read; bid has not been classified as qualified or skipped.");
+        }
+        if (!result.is_disqualified) {
+          await progress(
+            "running",
+            `Checked ${result.bid_no} (${recordNumber}/${totalRecords} on page ${page}).`,
+            { page, saved, rejected, checked },
+          );
+          return;
+        }
+        if (result.history_sync_error || !result.disqualified_at) {
+          throw new Error(`Could not confirm evaluation history for ${result.bid_no}: ${result.history_sync_error || "disqualification date was not read"}. This bid has NOT been classified as old. Reopen the GeM tab and retry the scan.`);
+        }
+        // Only this calendar year is synced; there is no monthly cutoff.
+        if (!isValidDisqualificationDate(result.disqualified_at)) {
+          rejected += 1;
+          await progress(
+            "running",
+            `Not saving ${result.bid_no}: disqualification date is outside the current year, invalid, or in the future.`,
+            { page, saved, rejected, checked },
+          );
+          return;
+        }
+        await progress(
+          "running",
+          `Saving disqualified bid ${result.bid_no}.`,
+          { page, saved, rejected, checked },
+        );
+        let response = null;
+        for (let saveAttempt = 1; saveAttempt <= 3; saveAttempt += 1) {
+          response = await runtimeMessage({
+            type: "SAVE_GEM_BID_RESULTS",
+            results: [result],
+          });
+          if (response.saved === 1 && response.frontendVisible) break;
+          if (saveAttempt < 3) await sleep(saveAttempt * 2000);
+        }
+        if (response.saved !== 1 || !response.frontendVisible) {
+          const reason = (response.rejections || []).map((item) => item.reason).join(", ");
+          throw new Error(`${result.bid_no}: save not confirmed by dashboard API${reason ? ` (${reason})` : ""}.`);
+        }
+        saved += response.saved || 0;
+        created += response.created || 0;
+        updated += response.updated || 0;
+        rejected += response.rejected || 0;
+        await progress(
+          "running",
+          `Completed ${result.bid_no} (${recordNumber}/${totalRecords} on page ${page}).`,
+          { page, saved, rejected, checked },
+        );
+      };
       while (true) {
         stopIfRequested();
         await waitWhilePaused({ page, saved, rejected, checked });
@@ -1907,7 +2042,7 @@
         // three times in quick succession was throttling GeM and removing the
         // seller-list pagination. API confirmation still has its own retries.
         for (let attempt = 1; attempt <= 1; attempt += 1) {
-          await (counterOfferScan ? extractCounterOfferPage : clarificationScan ? extractClarificationPage : extractPage)(async (result, recordNumber, totalRecords) => {
+          await (counterOfferScan ? extractCounterOfferPage : combinedScan ? extractCombinedPage : clarificationScan ? extractClarificationPage : extractPage)(async (result, recordNumber, totalRecords) => {
             if (processed.has(result.bid_no)) return;
             if (!seen.has(result.bid_no)) { seen.add(result.bid_no); checked += 1; }
             pending.set(result.bid_no, { bidNo: result.bid_no, page, attempts: attempt, reason: "Awaiting save confirmation" });
@@ -1953,109 +2088,31 @@
                 await progress("running", `Completed ${result.bid_no}: your offer ${result.our_offer ?? "-"}, L1 ${result.l1_price ?? "-"} (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
                 return;
               }
-              if (clarificationScan) {
-                if (result.history_sync_error) {
-                  throw new Error(`Could not read Clarification History for ${result.bid_no}: ${result.history_sync_error}`);
+              if (combinedScan) {
+                // Both halves are tried; the bid is done once both are saved
+                // (or need no saving). A failed half is retried on its own.
+                const failures = [];
+                for (const [part, label, half, save] of [
+                  ["d", "Disqualified", result.disqualified, saveDisqualified],
+                  ["c", "Clarification", result.clarification, saveClarification],
+                ]) {
+                  if (!half || listScanPartsDone.has(`${part}:${result.bid_no}`)) continue;
+                  try {
+                    await save(half, recordNumber, totalRecords);
+                    listScanPartsDone.add(`${part}:${result.bid_no}`);
+                  } catch (error) {
+                    if (error.code === "GEM_SYNC_STOPPED") throw error;
+                    failures.push(`${label}: ${error.message}`);
+                  }
                 }
-                if (!result.has_clarification) {
-                  processed.add(result.bid_no);
-                  pending.delete(result.bid_no);
-                  await progress("running", `Checked ${result.bid_no}: no clarification (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
-                  return;
-                }
-                // Only pending clarifications are kept; a submitted or closed one
-                // is removed from the dashboard if it was there (best effort).
-                if (!result.is_pending) {
-                  await runtimeMessage({ type: "SAVE_GEM_CLARIFICATIONS", results: [result] }).catch(() => {});
-                  processed.add(result.bid_no);
-                  pending.delete(result.bid_no);
-                  await progress("running", `Checked ${result.bid_no}: ${result.clarification_status || "clarification"} is not pending, not saved (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
-                  return;
-                }
-                await progress("running", `Saving clarification bid ${result.bid_no}.`, { page, saved, rejected, checked });
-                let response = null;
-                for (let saveAttempt = 1; saveAttempt <= 3; saveAttempt += 1) {
-                  response = await runtimeMessage({ type: "SAVE_GEM_CLARIFICATIONS", results: [result] });
-                  if (response.saved === 1) break;
-                  if ((response.rejections || []).some((item) => ["expired_only", "not_pending"].includes(item.reason))) break;
-                  if (saveAttempt < 3) await sleep(saveAttempt * 2000);
-                }
-                const skipReason = (response.rejections || []).find((item) => ["expired_only", "not_pending"].includes(item.reason))?.reason;
-                if (skipReason) {
-                  processed.add(result.bid_no);
-                  pending.delete(result.bid_no);
-                  await progress("running", `Checked ${result.bid_no}: ${skipReason === "expired_only" ? "only expired clarification" : "clarification not pending"}, not saved (${recordNumber}/${totalRecords} on page ${page}).`, { page, saved, rejected, checked });
-                  return;
-                }
-                if (response.saved !== 1) {
-                  const reason = (response.rejections || []).map((item) => item.reason).join(", ");
-                  throw new Error(`${result.bid_no}: clarification save not confirmed by dashboard API${reason ? ` (${reason})` : ""}.`);
-                }
-                processed.add(result.bid_no);
-                pending.delete(result.bid_no);
-                saved += 1;
-                created += response.created || 0;
-                updated += response.updated || 0;
-                await progress("running", `Completed ${result.bid_no}: ${result.clarification_status} (${recordNumber}/${totalRecords} on page ${page}).${result.request_details_error ? ` Request details not read: ${result.request_details_error}` : ""}`, { page, saved, rejected, checked });
-                return;
-              }
-              if (!result.evaluation_read) {
-                throw new Error(result.evaluation_error || "Technical status could not be read; bid has not been classified as qualified or skipped.");
-              }
-              if (!result.is_disqualified) {
-                processed.add(result.bid_no);
-                pending.delete(result.bid_no);
-                await progress(
-                  "running",
-                  `Checked ${result.bid_no} (${recordNumber}/${totalRecords} on page ${page}).`,
-                  { page, saved, rejected, checked },
-                );
-                return;
-              }
-              if (result.history_sync_error || !result.disqualified_at) {
-                throw new Error(`Could not confirm evaluation history for ${result.bid_no}: ${result.history_sync_error || "disqualification date was not read"}. This bid has NOT been classified as old. Reopen the GeM tab and retry the scan.`);
-              }
-              // Only this calendar year is synced; there is no monthly cutoff.
-              if (!isValidDisqualificationDate(result.disqualified_at)) {
-                rejected += 1;
-                processed.add(result.bid_no);
-                pending.delete(result.bid_no);
-                await progress(
-                  "running",
-                  `Not saving ${result.bid_no}: disqualification date is outside the current year, invalid, or in the future.`,
-                  { page, saved, rejected, checked },
-                );
-                return;
-              }
-              await progress(
-                "running",
-                `Saving disqualified bid ${result.bid_no}.`,
-                { page, saved, rejected, checked },
-              );
-              let response = null;
-              for (let saveAttempt = 1; saveAttempt <= 3; saveAttempt += 1) {
-                response = await runtimeMessage({
-                  type: "SAVE_GEM_BID_RESULTS",
-                  results: [result],
-                });
-                if (response.saved === 1 && response.frontendVisible) break;
-                if (saveAttempt < 3) await sleep(saveAttempt * 2000);
-              }
-              if (response.saved !== 1 || !response.frontendVisible) {
-                const reason = (response.rejections || []).map((item) => item.reason).join(", ");
-                throw new Error(`${result.bid_no}: save not confirmed by dashboard API${reason ? ` (${reason})` : ""}.`);
+                if (failures.length) throw new Error(failures.join(" | "));
+              } else if (clarificationScan) {
+                await saveClarification(result, recordNumber, totalRecords);
+              } else {
+                await saveDisqualified(result, recordNumber, totalRecords);
               }
               processed.add(result.bid_no);
               pending.delete(result.bid_no);
-              saved += response.saved || 0;
-              created += response.created || 0;
-              updated += response.updated || 0;
-              rejected += response.rejected || 0;
-              await progress(
-                "running",
-                `Completed ${result.bid_no} (${recordNumber}/${totalRecords} on page ${page}).`,
-                { page, saved, rejected, checked },
-              );
             } catch (error) {
               if (error.code === "GEM_SYNC_STOPPED") throw error;
               pending.set(result.bid_no, { bidNo: result.bid_no, page, attempts: attempt, reason: error.message });

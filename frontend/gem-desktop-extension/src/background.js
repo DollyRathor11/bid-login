@@ -438,7 +438,7 @@ async function openSellerBidList(activeTab, onWait = null) {
   } else {
     const portalTabs = [activeTab, ...gemTabs.filter((tab) => tab.id !== activeTab?.id)].filter(loggedIn);
     if (!portalTabs.length) {
-      throw new Error("No logged-in GeM tab found. Log in to GeM, keep the GeM dashboard open, then click Scan Disqualified Bid.");
+      throw new Error("No logged-in GeM tab found. Log in to GeM, keep the GeM dashboard open, then click Scan Disqualified + Clarification.");
     }
     const before = new Set((await chrome.tabs.query({})).map((tab) => tab.id));
     let clicked = null;
@@ -459,7 +459,7 @@ async function openSellerBidList(activeTab, onWait = null) {
     }
     if (!clicked) {
       throw new Error("The Bids / Seller Bid List link was not found on the open GeM page. "
-        + "Open the GeM seller dashboard (the page after login), then click Scan Disqualified Bid again.");
+        + "Open the GeM seller dashboard (the page after login), then click Scan Disqualified + Clarification again.");
     }
     await chrome.tabs.update(clickedTab.id, { active: true }).catch(() => {});
     watchIds = new Set([clickedTab.id]);
@@ -490,7 +490,7 @@ async function waitForSellerBidList(watchIds, onWait, allowBidplusRedirect, clic
         continue;
       }
       if (/^https:\/\/bidplus\.gem\.gov\.in\//i.test(url) && GEM_LOGIN_URL_PATTERN.test(url)) {
-        throw new Error("GeM asked for login again on bidplus. Open Bids > Seller Bid List once from the GeM dashboard, then click Scan Disqualified Bid.");
+        throw new Error("GeM asked for login again on bidplus. Open Bids > Seller Bid List once from the GeM dashboard, then click Scan Disqualified + Clarification.");
       }
       // The portal link may land on another bidplus page; the session now
       // exists there, so moving to seller-bids is safe.
@@ -506,7 +506,7 @@ async function waitForSellerBidList(watchIds, onWait, allowBidplusRedirect, clic
   const endedAt = await Promise.all([...watchIds].map((id) => chrome.tabs.get(id).then((tab) => tab.url).catch(() => "closed")));
   throw new Error("GeM Seller Bid List did not open within 90 seconds. "
     + `Diagnostics: ${clickedInfo || "direct bidplus tab"}; tab(s) ended at ${endedAt.join(", ") || "none"}. `
-    + "Open Bids > Seller Bid List from the GeM dashboard once, then click Scan Disqualified Bid.");
+    + "Open Bids > Seller Bid List from the GeM dashboard once, then click Scan Disqualified + Clarification.");
 }
 
 async function startJob(jobId, product) {
@@ -748,7 +748,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         await chrome.storage.local.set({
           gemBidSync: {
             status: "authentication_required",
-            message: "GeM login is active. Click Scan Disqualified Bid to open the Seller Bid List and start automatically.",
+            message: "GeM login is active. Click Scan Disqualified + Clarification to open the Seller Bid List and start automatically.",
             page: 0,
             saved: 0,
             updatedAt: Date.now(),
@@ -801,7 +801,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       // counter offer) stopped.
       const requestedMode = message.mode || (message.resume ? syncStates.gemBidSync?.mode : "");
       const scanMode = opportunityScan ? (representationScan || opportunityRetry?.mode === "representation" ? "representation" : null)
-        : ["clarification", "counteroffer"].includes(requestedMode) ? requestedMode : "disqualified";
+        : ["clarification", "counteroffer", "combined"].includes(requestedMode) ? requestedMode : "disqualified";
       const resume = retryState ? {
         page: retryPage, saved: Number(retryState.saved || 0),
         rejected: Number(retryState.rejected || 0), checked: Number(retryState.checked || 0),
