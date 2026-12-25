@@ -13,9 +13,11 @@ from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
 @require_http_methods(["GET"])
 def admin_post_bid_summary(request):
     from ..dashboard_metrics import PRODUCTS
-    from .GemAssignments import missed_assignments, user_visible_assignments
+    from .GemAssignments import (
+        missed_assignments, representation_pending_for_admin, representation_rows, user_visible_assignments,
+    )
     from .Gem import _require_role
-    from ..models import User
+    from ..models import GemBidAssignment, User
     from collections import Counter
 
     _, error = _require_role(request, {"admin"})
@@ -38,6 +40,13 @@ def admin_post_bid_summary(request):
         "assigned_by_user": dict(counts),
         "missed_total": len(missed),
         "missed_by_user": dict(missed_counts),
+        # Marked "For Representation" and still waiting on a reply.
+        "representation_by_user": dict(Counter(
+            row["assigned_to"]["username"] for row in representation_pending_for_admin(representation_rows(
+                GemBidAssignment.objects.filter(hidden_for_admin=False)
+                .filter(**({} if product == "all" else {"opportunity__product_type": product}))
+            ))
+        )),
     })
 
 

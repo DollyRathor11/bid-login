@@ -99,6 +99,7 @@ export default function BunchBids({ role = "analyser" }) {
   return <main className={role === "admin" ? "min-h-screen bg-gray-50 p-4" : ""}>
     {role === "admin" && <button type="button" onClick={backToAdmin} className="mb-4 rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm">← Back</button>}
     <AnalyserBunchList data={data} loading={loading} error={error} status={status} role={role} dashboard={params.get("dashboard") === "1"}
+      search={search} onSearch={q => change({ q, page: "1" })}
       onStatus={status => change({ status, page: "1" })} onPage={page => change({ page: String(page) })} onDeleted={refresh}
       onView={row => navigate(role === "admin" ? bunchAdminPath(row.product, row.id, row.status) : bunchProductPath(row.product, row.id), { state: {
         bunchReview: { bidNo: row.bid_no, product: row.product, id: row.id, role, reviewStatus: status, returnTo: `${base}?${params}` },

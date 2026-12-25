@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const authHeader = () => ({ Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` });
@@ -69,6 +70,7 @@ export default function MatchPricePanel() {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
 
   const deleteIds = async (ids, confirmText) => {
     if (!ids.length || !window.confirm(confirmText)) return;
@@ -120,7 +122,8 @@ export default function MatchPricePanel() {
 
   if (loading) return <div className="py-16 text-center text-sm font-medium text-gray-500">Loading match price bids...</div>;
   if (error) return <div className="m-6 border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>;
-  const { pageRows, pageCount, currentPage, offset } = paginate(rows, page);
+  const searchedRows = filterByBidOrModel(rows, search);
+  const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
 
   return (
     <div className="bg-white">
@@ -129,6 +132,7 @@ export default function MatchPricePanel() {
           <h2 className="text-lg font-bold text-slate-900">Match Price ({rows.length})</h2>
           <p className="text-xs text-slate-500">Pending GeM counter offers: the L1 price GeM asks us to match.</p>
         </div>
+        <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
         {selectedIds.size > 0 && (
           <button
             type="button"
@@ -230,8 +234,8 @@ export default function MatchPricePanel() {
               </tr>
             );
           })}
-          {rows.length === 0 && (
-            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">No pending counter offers have been synced from GeM yet.</td></tr>
+          {searchedRows.length === 0 && (
+            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">{rows.length ? "No bids match this bid number." : "No pending counter offers have been synced from GeM yet."}</td></tr>
           )}
         </tbody>
       </table>

@@ -30,7 +30,8 @@
       if (!offset && queryColumn > 0) section = clean(cells[0]) || section;
       const query = String(cells[queryColumn - offset] || "").trim();
       const reply = String(cells[replyColumn - offset] || "").trim();
-      if (query && reply) rows.push({ section, query, reply });
+      // Every reply is kept, even one whose query cell is empty.
+      if (reply) rows.push({ section, query, reply });
     }
     return rows;
   }
@@ -45,6 +46,7 @@
   if (typeof chrome === "undefined" || !chrome.runtime?.onMessage) return;
 
   let running = false;
+  const FRAMED = (() => { try { return window.top !== window; } catch { return true; } })();
   const nodeText = (node) => clean(node?.textContent);
   const visible = (node) => {
     const box = node?.getBoundingClientRect?.();
@@ -325,24 +327,46 @@
     const text = clean(doc.body?.textContent);
     if (NOTHING_PUBLISHED.test(text) && !/query/i.test(text)) return { outcome: "no_reply" };
     const tables = [...doc.querySelectorAll("table")];
-    const index = tables.findIndex((table) => [...table.querySelectorAll("tr")].some((row) => {
+    const isHeaderTable = (table) => [...table.querySelectorAll("tr")].some((row) => {
       const cells = [...row.querySelectorAll(":scope > td, :scope > th")].map((cell) => clean(cell.textContent));
       return cells.some((cell) => /^query/i.test(cell)) && cells.some((cell) => /^reply/i.test(cell));
-    }));
-    if (index < 0) {
+    });
+    if (!tables.some(isHeaderTable)) {
       return { outcome: "no_table", detail: `replies window ${url || "(written by GeM)"} has no Query/Reply table; text: ${text.slice(0, 120)}` };
     }
-    const rows = [...tables[index].querySelectorAll("tr")];
-    if (rows.length <= 1 && tables[index + 1]) rows.push(...tables[index + 1].querySelectorAll("tr"));
-    const cellRows = rows.map((row) => [...row.querySelectorAll(":scope > td, :scope > th")].map(fetchedCellText));
-    const parsed = parseReplyRows(cellRows);
-    if (!parsed.length) return { outcome: "no_reply", detail: `replies window table had ${cellRows.length} row(s)` };
+    // Every Query/Reply table on the page (GeM can publish replies more than
+    // once); a header-only table takes its rows from the table after it.
+    const parsed = [];
+    let cellRowsSeen = 0;
+    tables.forEach((table, index) => {
+      if (!isHeaderTable(table)) return;
+      const rows = [...table.querySelectorAll("tr")];
+      if (rows.length <= 1 && tables[index + 1] && !isHeaderTable(tables[index + 1])) rows.push(...tables[index + 1].querySelectorAll("tr"));
+      const cellRows = rows.map((row) => [...row.querySelectorAll(":scope > td, :scope > th")].map(fetchedCellText));
+      cellRowsSeen += cellRows.length;
+      for (const row of parseReplyRows(cellRows)) {
+        if (!parsed.some((item) => item.section === row.section && item.query === row.query && item.reply === row.reply)) parsed.push(row);
+      }
+    });
+    if (!parsed.length) return { outcome: "no_reply", detail: `replies window table had ${cellRowsSeen} row(s)` };
     if (/GEM\/\d{4}\/[BR]\/\d+/i.test(text) && !hasBidNo(text, bidNo)) {
       return { outcome: "no_table", detail: `replies window ${url} is for another bid` };
     }
     return { outcome: "read", rows: parsed, published: publishedOn(text) };
   }
   const NOTHING_PUBLISHED = /no\s+(?:details|data|records?|representations?)\s+(?:available|found)/i;
+
+  // GeM's link runs view_representation_modal(<id>), which loads
+  // /publish-representations/<id> into the popup. For some bids GeM's page
+  // fails to put the loaded replies into the popup (it stays empty); the
+  // replies are then read from that address directly.
+  function publishedRepresentationsUrl(link) {
+    for (let node = link, level = 0; node?.getAttribute && level < 4; node = node.parentElement, level += 1) {
+      const match = String(node.getAttribute("onclick") || "").match(/view_representation_modal\(\s*['"]?(\d+)/);
+      if (match) return new URL(`/publish-representations/${match[1]}`, location.href).href;
+    }
+    return "";
+  }
 
   // For the status line when the replies table is not found.
   function popupSummary() {
@@ -404,6 +428,17 @@
       await closeModals();
       return { outcome: "no_link", detail };
     }
+    // GeM's reply page holds every published reply; it is read directly when
+    // the link names it (the popup can stay empty on GeM's side).
+    const replyPage = publishedRepresentationsUrl(link);
+    if (replyPage) {
+      await step("reading the published replies");
+      const direct = await repliesFromWindow({ url: replyPage }, bidNo);
+      if (direct.outcome !== "no_table") {
+        await closeModals();
+        return direct;
+      }
+    }
     await step("opening View Representation");
     // The corrigendum popup still open behind can itself say "No details
     // available" (about the corrigendum); only a popup opened by this click
@@ -428,8 +463,15 @@
     if (found === "nothing") found = await waitFor(() => replyTable(bidNo), 1000);
     if (!found) {
       const detail = `${popupSummary()}; link: ${linkSummary(link)}`;
+      const nothing = newNothing();
       await closeModals();
-      return { outcome: newNothing() ? "no_reply" : "no_table", detail };
+      const url = !nothing && publishedRepresentationsUrl(link);
+      if (url) {
+        const direct = await repliesFromWindow({ url }, bidNo);
+        if (direct.outcome !== "no_table") return direct;
+        return { outcome: "no_table", detail: `${detail}; ${direct.detail}` };
+      }
+      return { outcome: nothing ? "no_reply" : "no_table", detail };
     }
     for (const more of [...found.scope.querySelectorAll("a, span, button")]) {
       if (visible(more) && /^read\s+more$/i.test(nodeText(more))) more.click();
@@ -453,8 +495,8 @@
     no_link: "no View Representation link on the bid",
     no_table: "representation popup did not load",
     no_reply: "no reply published yet",
-    no_match: "replies published, but none matched our representation text",
-    not_tracked: "reply read, but this bid is not in My Representation of the connected Acxxel (local or server); log in to the right one and refresh it",
+    no_match: "replies published, but none could be saved",
+    not_tracked: "reply read, but this bid is no longer waiting on a representation in the connected Acxxel (local or server)",
     timeout: "GeM did not answer within a minute; skipped",
   };
   // One bid never holds the scan for more than this.
@@ -483,12 +525,16 @@
       pending = pending.slice(1);
       resumes = 0;
     }
-    const finish = () => {
+    // failed: the scan did not get through, so the server may hand it to
+    // another computer.
+    const finish = (failed = false) => {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
-      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE" }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE", failed }).catch(() => {});
     };
     try { sessionStorage.setItem(RUN_MARK, "1"); } catch { /* storage blocked */ }
     try {
+      // Saved first, so a reload by GeM's bot check carries on from storage.
+      if (!resume) await report("running", "Waiting for GeM All Bids...");
       await waitFor(searchBox, 15000);
       while (pending.length) {
         const bidNo = pending[0];
@@ -517,7 +563,10 @@
           });
           if (!response?.ok) throw new Error(`${bidNo}: reply could not be saved (${response?.error || "no response"}).`);
           counts.saved += Number(response.replies || 0);
-          if (!response.replies) outcome = (response.missing || []).includes(bidNo) ? "not_tracked" : "no_match";
+          // unchanged: every reply read was saved on an earlier scan.
+          if (!response.replies && !(response.unchanged || []).includes(bidNo)) {
+            outcome = (response.missing || []).includes(bidNo) ? "not_tracked" : "no_match";
+          }
         }
         if (OUTCOME_NOTES[outcome]) {
           problems.push({ bidNo, reason: `${OUTCOME_NOTES[outcome]}${result.detail ? ` (${result.detail})` : ""}` });
@@ -536,11 +585,12 @@
         ? " No bid showed View Representation: log out of GeM, or run this from a Chrome profile not logged in to GeM."
         : "";
       await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved.${hint}`);
-      finish();
+      finish(Boolean(hint));
     } catch (error) {
-      // The tab stays open so the page can be looked at.
+      // A tab stays open so the page can be looked at; the hidden page closes.
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
       await report("failed", `${error.message || "Representation Replies failed."} Replies already read are saved.`);
+      if (FRAMED) finish(true);
     } finally {
       running = false;
     }
@@ -565,7 +615,8 @@
     if (!marked || running) return;
     // A refresh by the user (not GeM's search, which is a normal navigation)
     // stops the scan; gem-bid-sync.js tells the background, which clears it.
-    if (performance.getEntriesByType?.("navigation")?.[0]?.type === "reload") {
+    // Nobody can refresh the hidden page: a reload there is GeM's bot check.
+    if (!FRAMED && performance.getEntriesByType?.("navigation")?.[0]?.type === "reload") {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
       return;
     }
@@ -577,5 +628,19 @@
     }
     running = true;
     run(state.pending, state);
+  })();
+
+  // The hidden page of the hourly auto scan (an offscreen document, so the
+  // page is in a frame): once All Bids has really loaded (not GeM's bot
+  // check, which reloads the page), it asks the background for its bids.
+  (async () => {
+    if (!FRAMED) return;
+    try { if (sessionStorage.getItem(RUN_MARK) === "1") return; } catch { /* storage blocked */ }
+    if (!(await waitFor(searchBox, 30000)) || running) return;
+    const response = await chrome.runtime.sendMessage({ type: "CLAIM_REPLY_JOB" }).catch(() => null);
+    const bidNumbers = response?.bidNumbers || [];
+    if (!bidNumbers.length || running) return;
+    running = true;
+    run(bidNumbers);
   })();
 })();

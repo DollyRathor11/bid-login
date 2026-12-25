@@ -35,7 +35,8 @@ ALLOWED_CATEGORY_PATTERNS = (
         re.IGNORECASE,
     )),
     ("toner", "toner", re.compile(
-        r"^toner\s+cartridges?\s*(?:/|and)\s*ink\s+cartridges?$",
+        # GeM now adds "/ Consumables for Printers" to the category name.
+        r"^toner\s+cartridges?\s*(?:/|and)\s*ink\s+cartridges?(?:\s*/\s*consum[a-z]*(?:\s+for(?:\s+p[a-z]*)?)?)?$",
         re.IGNORECASE,
     )),
     ("printer", "printer", re.compile(

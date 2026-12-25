@@ -3,6 +3,7 @@ import { useAnalyserTab } from "../../../utils/analyserTab";
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import { useNavigate } from "react-router-dom";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 import { FaTrash } from "react-icons/fa";
 
 const API_BASE = import.meta.env.VITE_API_URL;
@@ -22,6 +23,7 @@ export default function AnalyserPrinterDashboard() {
   const [error, setError] = useState("");
   const [reAnalyzeCount, setReAnalyzeCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [selectedBidIds, setSelectedBidIds] = useState(new Set());
   const [deletingId, setDeletingId] = useState(null);
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -83,6 +85,7 @@ export default function AnalyserPrinterDashboard() {
 
   const handleTabChange = (tab) => {
     setCurrentPage(1);
+    setSearch("");
     setSelectedBidIds(new Set());
     setActiveTab(tab);
   };
@@ -118,9 +121,12 @@ export default function AnalyserPrinterDashboard() {
     setBulkDeleting(false);
   };
 
-  const totalPages = Math.max(1, Math.ceil(bids.length / ITEMS_PER_PAGE));
+  // Bid-number search narrows the list before it is split into pages.
+  const filteredBids = filterByBidOrModel(bids, search);
+  const handleSearch = (value) => { setSearch(value); setCurrentPage(1); };
+  const totalPages = Math.max(1, Math.ceil(filteredBids.length / ITEMS_PER_PAGE));
   const safePage = Math.min(currentPage, totalPages);
-  const paginatedBids = bids.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+  const paginatedBids = filteredBids.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
   let startPage = Math.max(1, safePage - Math.floor(VISIBLE_PAGES / 2));
   let endPage = startPage + VISIBLE_PAGES - 1;
@@ -150,7 +156,7 @@ export default function AnalyserPrinterDashboard() {
 
   return (
     <div className="w-full bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
-      <div className="flex gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
+      <div className="flex items-center gap-4 px-6 bg-gray-50 border-b border-gray-200 mt-4">
         <button
           onClick={() => handleTabChange("pending")}
           className={`py-4 px-2 text-sm font-semibold transition-all flex items-center gap-2 outline-none focus:outline-none focus-visible:outline-none ${
@@ -195,13 +201,16 @@ export default function AnalyserPrinterDashboard() {
           <span>⛔</span>
           Rejected
         </button>
-        {activeTab === "approved" && selectedBidIds.size > 0 && (
-          <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
-            className="ml-auto inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
-            <FaTrash aria-hidden="true" />
-            {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
-          </button>
-        )}
+        <div className="ml-auto flex items-center gap-3 py-2">
+          <BidSearchBox value={search} onChange={handleSearch} className="!w-80" placeholder={BID_OR_MODEL_PLACEHOLDER} />
+          {activeTab === "approved" && selectedBidIds.size > 0 && (
+            <button type="button" onClick={bulkDeleteBids} disabled={bulkDeleting}
+              className="inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+              <FaTrash aria-hidden="true" />
+              {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
+            </button>
+          )}
+        </div>
       </div>
 
       {error && (
@@ -262,10 +271,10 @@ export default function AnalyserPrinterDashboard() {
               </tr>
             )}
 
-            {!loading && bids.length === 0 && (
+            {!loading && filteredBids.length === 0 && (
               <tr>
                 <td colSpan={activeTab === "approved" ? 13 : activeTab === "re-analyze" ? 9 : 10} className="text-center py-16 text-gray-400 font-medium">
-                  No printer bids found.
+                  {bids.length > 0 ? "No bids match this bid number." : "No printer bids found."}
                 </td>
               </tr>
             )}

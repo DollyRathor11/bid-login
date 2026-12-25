@@ -1,4 +1,5 @@
 import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
+import RepresentationBids from "../../Admin/RepresentationBids";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { TonerModels, TonerBrands, CompatiblePrinterModels } from "../ReviewFields";
 import { useEffect, useRef, useState } from "react";
@@ -56,6 +57,8 @@ const TABS = [
   { id: "re-analyze", label: "Re-Analyze", icon: "⚠️", color: "text-rose-600", border: "border-rose-600" },
   { id: "approved", label: "Approved", icon: "✅", color: "text-emerald-600", border: "border-emerald-600" },
   { id: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", border: "border-red-800" },
+  // Bids users marked "For Representation" in this product (not approval bids).
+  { id: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", border: "border-indigo-600" },
 ];
 
 const GENERAL_DOCS = [
@@ -507,7 +510,7 @@ function OnDemandDocView({ form, docType, label, hint, icon }) {
 export default function TonerBidApproval() {
   const [activeTab, setActiveTab] = useState(() => {
     const status = new URLSearchParams(window.location.search).get("status");
-    return ["pending", "approved", "re-analyze", "rejected"].includes(status) ? status : "pending";
+    return ["pending", "approved", "re-analyze", "rejected", "representation"].includes(status) ? status : "pending";
   });
   const [bids, setBids] = useState([]);
   const gemBidLinks = useGemBidLinks(bids);
@@ -525,6 +528,7 @@ export default function TonerBidApproval() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [bidSearch, setBidSearch] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -549,6 +553,8 @@ export default function TonerBidApproval() {
     [...data].sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0));
 
   const fetchBids = async () => {
+    // The Representation Bid tab loads its own list.
+    if (activeTab === "representation") { setBids([]); setLoading(false); return; }
     setLoading(true);
     try {
       const res = await fetchApprovalBids("toner", activeTab);
@@ -768,9 +774,10 @@ export default function TonerBidApproval() {
     { label: "Action", width: "w-32" },
   ];
 
-  const totalPages = Math.ceil(bids.length / ROWS_PER_PAGE);
+  const filteredBids = filterByBidNo(bids, bidSearch);
+  const totalPages = Math.ceil(filteredBids.length / ROWS_PER_PAGE);
   const startIdx = (currentPage - 1) * ROWS_PER_PAGE;
-  const pageBids = bids.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const pageBids = filteredBids.slice(startIdx, startIdx + ROWS_PER_PAGE);
   const half = Math.floor(MAX_PAGE_BTNS / 2);
   let pageStart = Math.max(1, currentPage - half);
   let pageEnd = Math.min(totalPages, pageStart + MAX_PAGE_BTNS - 1);
@@ -803,6 +810,9 @@ export default function TonerBidApproval() {
             )}
           </button>
         ))}
+        {activeTab !== "representation" && (
+          <BidSearchBox value={bidSearch} onChange={(value) => { setBidSearch(value); setCurrentPage(1); }} className="ml-auto basis-96 self-center" />
+        )}
       </div>
 
       {activeTab === "approved" && selectedIds.size > 0 && (
@@ -817,10 +827,14 @@ export default function TonerBidApproval() {
         </div>
       )}
 
-      {loading ? (
+      {activeTab === "representation" ? (
+        <div className="p-4"><RepresentationBids product="toner" embedded /></div>
+      ) : loading ? (
         <div className="p-20 text-center text-gray-400">Loading...</div>
       ) : bids.length === 0 ? (
         <div className="p-20 text-center text-gray-400">No records found</div>
+      ) : filteredBids.length === 0 ? (
+        <div className="p-20 text-center text-gray-400">No bids match this bid number.</div>
       ) : (
         <>
           <div className="overflow-x-auto">
@@ -889,8 +903,8 @@ export default function TonerBidApproval() {
           {totalPages > 1 && (
             <div className="flex items-center justify-center px-6 py-4 border-t border-gray-100 bg-gray-50 gap-4">
               <p className="text-xs text-gray-500">
-                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, bids.length)}</span>{" "}
-                of <span className="font-semibold text-gray-700">{bids.length}</span>
+                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, filteredBids.length)}</span>{" "}
+                of <span className="font-semibold text-gray-700">{filteredBids.length}</span>
               </p>
               <div className="flex items-center gap-1">
                 <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)}

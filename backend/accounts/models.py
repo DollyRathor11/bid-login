@@ -424,6 +424,32 @@ class GemCounterOffer(models.Model):
         return f"{self.bid_no}: {self.our_offer} vs L1 {self.l1_price}"
 
 
+class GemRepresentationCancellation(models.Model):
+    """A bid admin cancelled from Representation Bids, with why. Cancelling
+    deletes the bid's assignment, so what it was is kept here for the
+    Representation Cancel Bid page."""
+    bid_no = models.CharField(max_length=100, db_index=True)
+    product_type = models.CharField(max_length=30, blank=True, default="")
+    item = models.CharField(max_length=500, blank=True, default="")
+    department = models.TextField(blank=True, default="")
+    bid_date = models.DateTimeField(blank=True, null=True)
+    end_date = models.DateTimeField(blank=True, null=True)
+    pdf_url = models.URLField(max_length=1000, blank=True, default="")
+    assigned_to = models.CharField(max_length=150, blank=True, default="")
+    representation_marked_at = models.DateTimeField(blank=True, null=True)
+    representation_reason = models.TextField(blank=True, default="")
+    reason = models.TextField()
+    cancelled_by = models.CharField(max_length=150, blank=True, default="")
+    cancelled_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "gem_representation_cancellations"
+        ordering = ["-cancelled_at", "-id"]
+
+    def __str__(self):
+        return f"{self.bid_no} cancelled by {self.cancelled_by}"
+
+
 class GemRepresentationResult(models.Model):
     """An ongoing bid on which representations were submitted, read by the
     extension's My Representation scan from the bid card's My Representations
@@ -505,6 +531,20 @@ class GemBidAssignment(models.Model):
     hidden_for_analyser = models.BooleanField(default=False)
     hidden_for_admin = models.BooleanField(default=False)
     hidden_for_management = models.BooleanField(default=False)
+    # Set when the assigned user marks the bid "For Representation"; the
+    # representation itself is tracked in the Google Sheet and on GeM.
+    representation_marked_at = models.DateTimeField(blank=True, null=True)
+    # Why the user wants a representation, typed when marking the bid.
+    representation_reason = models.TextField(blank=True, default="")
+    # Every query and reply GeM published on the bid (All Bids > View
+    # Representation), read by the extension's Representation Replies scan.
+    representation_replies = models.JSONField(default=list, blank=True)
+    # When the bid went back to the user's Bid To Be Participated: a reply was
+    # published, or admin sent it back to the bidder.
+    representation_returned_at = models.DateTimeField(blank=True, null=True)
+    # Removed from Post Bid's My Representation (a bid filed from another GeM
+    # login, listed there for its replies).
+    my_representation_hidden_at = models.DateTimeField(blank=True, null=True)
 
     class Meta:
         db_table = "gem_bid_user_assignments"

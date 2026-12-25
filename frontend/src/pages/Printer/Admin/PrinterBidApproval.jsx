@@ -1,4 +1,5 @@
 import { bidSearchReturnPath, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
+import RepresentationBids from "../../Admin/RepresentationBids";
 import useNavigate from "../../../hooks/useBunchNavigate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { priceInputValue } from "../../../utils/price";
@@ -13,6 +14,8 @@ const TABS = [
   { id: "re-analyze", label: "Re-Analyze", icon: "⚠️", color: "text-rose-600", border: "border-rose-600" },
   { id: "approved", label: "Approved", icon: "✅", color: "text-emerald-600", border: "border-emerald-600" },
   { id: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", border: "border-red-800" },
+  // Bids users marked "For Representation" in this product (not approval bids).
+  { id: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", border: "border-indigo-600" },
 ];
 
 const GENERAL_DOCS = [
@@ -232,7 +235,7 @@ const PrinterDocumentsView = ({ form, documentUrl }) => {
 export default function PrinterBidApproval() {
   const [activeTab, setActiveTab] = useState(() => {
     const status = new URLSearchParams(window.location.search).get("status");
-    return ["pending", "approved", "re-analyze", "rejected"].includes(status) ? status : "pending";
+    return ["pending", "approved", "re-analyze", "rejected", "representation"].includes(status) ? status : "pending";
   });
   const [bids, setBids] = useState([]);
   const gemBidLinks = useGemBidLinks(bids);
@@ -252,10 +255,13 @@ export default function PrinterBidApproval() {
   const [message, setMessage] = useState("");
   const [reAnalyzeCount, setReAnalyzeCount] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
+  const [bidSearch, setBidSearch] = useState("");
   const ROWS_PER_PAGE = 10;
   const MAX_PAGE_BTNS = 5;
 
   const fetchBids = async () => {
+    // The Representation Bid tab loads its own list.
+    if (activeTab === "representation") { setBids([]); setLoading(false); return; }
     setLoading(true);
     setError("");
     try {
@@ -386,9 +392,10 @@ export default function PrinterBidApproval() {
     return <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-700">⚠️ Re-Analyze</span>;
   };
 
-  const totalPages = Math.ceil(sortedBids.length / ROWS_PER_PAGE);
+  const filteredBids = filterByBidNo(sortedBids, bidSearch);
+  const totalPages = Math.ceil(filteredBids.length / ROWS_PER_PAGE);
   const startIdx = (currentPage - 1) * ROWS_PER_PAGE;
-  const pageBids = sortedBids.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const pageBids = filteredBids.slice(startIdx, startIdx + ROWS_PER_PAGE);
   const half = Math.floor(MAX_PAGE_BTNS / 2);
   let pageStart = Math.max(1, currentPage - half);
   let pageEnd = Math.min(totalPages, pageStart + MAX_PAGE_BTNS - 1);
@@ -412,8 +419,12 @@ export default function PrinterBidApproval() {
             {tab.id === "re-analyze" && reAnalyzeCount > 0 && <span className="ml-1 flex h-[22px] min-w-[22px] items-center justify-center rounded-full bg-red-600 px-1.5 text-[11px] font-bold leading-none text-white shadow-sm">{reAnalyzeCount > 99 ? "99+" : reAnalyzeCount}</span>}
           </button>
         ))}
+        {activeTab !== "representation" && (
+          <BidSearchBox value={bidSearch} onChange={(value) => { setBidSearch(value); setCurrentPage(1); }} className="ml-auto basis-96 self-center" />
+        )}
       </div>
 
+      {activeTab === "representation" ? <div className="p-4"><RepresentationBids product="printer,a3_mfp" embedded /></div> : <>
       {error && <div className="m-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">{error}</div>}
       <div className="overflow-x-auto">
         <table className="w-full table-fixed">
@@ -423,6 +434,7 @@ export default function PrinterBidApproval() {
           <tbody>
             {loading && <tr><td colSpan="9" className="py-14 text-center text-gray-400">Loading printer bids...</td></tr>}
             {!loading && !sortedBids.length && <tr><td colSpan="9" className="py-14 text-center text-gray-400">No printer bids found.</td></tr>}
+            {!loading && sortedBids.length > 0 && !filteredBids.length && <tr><td colSpan="9" className="py-14 text-center text-gray-400">No bids match this bid number.</td></tr>}
             {!loading && pageBids.map((bid, index) => (
               <tr key={bid.id} className="border-b border-gray-100 transition-colors hover:bg-gray-50">
                 <td className="px-4 py-4 text-center text-sm text-gray-700">{startIdx + index + 1}</td>
@@ -463,13 +475,14 @@ export default function PrinterBidApproval() {
       </div>
 
       {totalPages > 1 && <div className="flex items-center justify-center gap-4 border-t border-gray-100 bg-gray-50 px-6 py-4">
-        <p className="text-xs text-gray-500">Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, sortedBids.length)}</span> of <span className="font-semibold text-gray-700">{sortedBids.length}</span></p>
+        <p className="text-xs text-gray-500">Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, filteredBids.length)}</span> of <span className="font-semibold text-gray-700">{filteredBids.length}</span></p>
         <div className="flex items-center gap-1">
           <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((page) => page - 1)} className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition-all hover:border-slate-800 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Prev</button>
           {pageNums.map((page) => <button key={page} type="button" onClick={() => setCurrentPage(page)} className={`h-8 w-8 rounded-md border text-xs font-semibold transition-all ${page === currentPage ? "border-slate-800 bg-slate-800 text-white" : "border-gray-300 bg-white text-gray-600 hover:border-slate-800 hover:bg-slate-800 hover:text-white"}`}>{page}</button>)}
           <button type="button" disabled={currentPage === totalPages} onClick={() => setCurrentPage((page) => page + 1)} className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-semibold text-gray-600 transition-all hover:border-slate-800 hover:bg-slate-800 hover:text-white disabled:cursor-not-allowed disabled:opacity-40">Next</button>
         </div>
       </div>}
+      </>}
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-4">

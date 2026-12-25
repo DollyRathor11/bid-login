@@ -3,6 +3,7 @@ import { FaTrash } from "react-icons/fa";
 import { displayProductName, isSupportedOpportunity, itemCategory } from "./bidOpportunityCategory";
 import { BidNoCell, CorrigendumCell, DateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
+import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
 import { paginate } from "../../components/Management/paginateRows";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 import ManualBidForm, { fetchManualBids } from "./ManualBidForm";
@@ -15,6 +16,7 @@ export default function AdminBidToBeParticipated() {
   const [deletingId, setDeletingId] = useState(null);
   const [itemFilter, setItemFilter] = useState("all");
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
   const [employees, setEmployees] = useState([]);
   const [assignedTo, setAssignedTo] = useState("");
   const [employeeBids, setEmployeeBids] = useState([]);
@@ -208,7 +210,8 @@ export default function AdminBidToBeParticipated() {
     const timer = window.setInterval(() => document.visibilityState === "visible" && load(), 30000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
-  const { pageRows, pageCount, currentPage, offset } = paginate(filteredRows, page);
+  const searchedRows = filterByBidNo(filteredRows, search);
+  const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
   const firstUnassignedRowIndex = pageRows.findIndex((row) => !row.is_assigned);
 
   return (
@@ -224,6 +227,7 @@ export default function AdminBidToBeParticipated() {
               {itemLabels[type] || type} ({rows.filter((row) => categoryForRow(row) === type).length})
             </option>)}
           </select>
+          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
           <ManualBidForm documentType={manualType || (itemFilter === "boq" ? "boq" : "bunch")}
             onDocumentTypeChange={setManualType} onAdded={row => {
             setRows(current => row.is_assigned
@@ -289,7 +293,7 @@ export default function AdminBidToBeParticipated() {
             </td>
           </tr>)}</tbody>
         </table>
-        {!filteredRows.length && !error && <div className="py-16 text-center text-sm text-gray-500">No eligible bids found for this item.</div>}
+        {!searchedRows.length && !error && <div className="py-16 text-center text-sm text-gray-500">{filteredRows.length ? "No bids match this bid number." : "No eligible bids found for this item."}</div>}
       </div>
       <PostBidPagination page={currentPage} pageCount={pageCount} onPage={setPage} />
     </div>

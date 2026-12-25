@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods
 from ..clarification_history import summarise, without_expired
 from ..models import GemBidResult, GemClarificationResult
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
 from .GemResults import _parse_datetime
 
 # Words GeM uses on a bid card while the seller still has to reply.
@@ -55,7 +56,7 @@ def gem_clarification_results(request):
                 "total": scope.count(),
                 "pending": scope.filter(is_pending=True).count(),
             },
-            "results": [_clarification_data(item) for item in results[:2000]],
+            "results": with_model_numbers([_clarification_data(item) for item in results[:2000]]),
         })
 
     if request.method == "DELETE":

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_http_methods
 
 from ..models import GemBidResult, GemCounterOffer
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
 from .GemResults import _parse_datetime
 
 
@@ -59,7 +60,7 @@ def gem_counter_offers(request):
             scope = scope.filter(product_type=product_type)
         return JsonResponse({
             "summary": {"total": scope.count()},
-            "results": [_counter_offer_data(row) for row in scope[:2000]],
+            "results": with_model_numbers([_counter_offer_data(row) for row in scope[:2000]]),
         })
 
     try:

@@ -16,6 +16,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 
 from ..dashboard_metrics import PRODUCTS, dashboard_status
 from ..bunch_membership import eligible_groups, normalized_number
+from ..bid_models import bid_key, bid_keys_with_model
 from ..models import BunchProductLink, UpsBid
 from .Gem import _require_role
 from .ProductDashboard import _model
@@ -243,12 +244,24 @@ def admin_bunch_dashboard(request):
 
 def bunch_groups(request, actor, search="", exact="", dashboard=False, include_individual=False):
     rows = []
+    # The search box finds a bid by its number or by a model priced for it;
+    # a model match brings every product of that bid number.
+    model_keys = bid_keys_with_model(search) if search and not exact else set()
+
+    def searched(queryset):
+        if exact or (search and not model_keys):
+            return queryset.filter(bid_no__icontains=exact or search)
+        return queryset
+
+    def wanted(bid):
+        if exact:
+            return normalized_number(bid.bid_no) == normalized_number(exact)
+        return not model_keys or search.casefold() in str(bid.bid_no or "").casefold() or bid_key(bid.bid_no) in model_keys
+
     for product in PRODUCTS:
-        queryset = _model(product).objects.exclude(status="draft").select_related("user")
-        if search or exact:
-            queryset = queryset.filter(bid_no__icontains=exact or search)
+        queryset = searched(_model(product).objects.exclude(status="draft").select_related("user"))
         for bid in queryset.iterator():
-            if exact and normalized_number(bid.bid_no) != normalized_number(exact):
+            if not wanted(bid):
                 continue
             label = dashboard_status(bid)
             review = getattr(bid, "review_status", "")
@@ -265,11 +278,9 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False, include_i
                 "can_review": can_review, "updated_at": bid.updated_at, "created_at": bid.created_at,
                 "upload_document": request.build_absolute_uri(bid.upload_document.url) if getattr(bid, "upload_document", None) else "",
             })
-    queryset = UpsBid.objects.exclude(status="draft").select_related("user")
-    if search or exact:
-        queryset = queryset.filter(bid_no__icontains=exact or search)
+    queryset = searched(UpsBid.objects.exclude(status="draft").select_related("user"))
     for bid in queryset.iterator():
-        if exact and normalized_number(bid.bid_no) != normalized_number(exact):
+        if not wanted(bid):
             continue
         row = serialize_ups(bid, request)
         label = dashboard_status(bid)

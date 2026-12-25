@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { FaEye, FaSearch, FaTrash } from "react-icons/fa";
+import { FaEye, FaTrash } from "react-icons/fa";
 import PostBidPagination from "../../../components/Management/PostBidPagination";
 import { paginate } from "../../../components/Management/paginateRows";
+import BidSearchBox, { BID_OR_MODEL_PLACEHOLDER, filterByBidOrModel } from "../../../components/common/BidSearchBox";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const authHeader = () => ({ Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` });
@@ -10,18 +11,12 @@ const formatDateTime = (value) => (value ? new Date(value).toLocaleString("en-IN
 
 const repliedRows = (bid) => (bid.representations || []).filter((row) => row.reply);
 // "GEM/2026/B/8291220", "gem 2026 b 8291220" and "8291220" all find the bid.
-const bidKey = (value) => String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 // The local calendar day (YYYY-MM-DD) of a date, to compare with a date input.
 const dayKey = (value) => {
   const date = value ? new Date(value) : null;
   if (!date || Number.isNaN(date.getTime())) return "";
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 };
-const REPLY_FILTERS = [
-  ["all", "All"],
-  ["received", "Reply Received"],
-  ["awaited", "Reply Awaited"],
-];
 const DATE_FIELDS = [
   ["submitted_at", "Submitted On"],
   ["end_date", "End Date"],
@@ -36,7 +31,6 @@ const replyTime = (value) => {
   return new Date(Number(year), Number(month) - 1, Number(day), hours, Number(minute)).getTime();
 };
 const latestReplyTime = (row) => Math.max(0, ...repliedRows(row).map((item) => replyTime(item.reply_published_on) || 1));
-const matchesReply = (row, filter) => filter === "all" || (repliedRows(row).length > 0) === (filter === "received");
 const filterClass = "rounded border border-gray-300 bg-white px-3 py-2 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100";
 
 function RepresentationsModal({ bid, repliesOnly, onClose }) {
@@ -112,7 +106,6 @@ export default function RepresentationBidsPanel() {
   const [selectedIds, setSelectedIds] = useState(new Set());
   const [deleting, setDeleting] = useState(false);
   const [search, setSearch] = useState("");
-  const [replyFilter, setReplyFilter] = useState("all");
   const [dateField, setDateField] = useState("submitted_at");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -166,20 +159,18 @@ export default function RepresentationBidsPanel() {
     };
   }, []);
 
-  const searchKey = bidKey(search);
   // Bids with a reply come first, the newest reply on top, filtered or not;
   // the rest keep their order.
   const orderedRows = [...rows].sort((a, b) => latestReplyTime(b) - latestReplyTime(a));
-  const searchedRows = orderedRows.filter((row) => {
-    if (searchKey && !bidKey(row.bid_no).includes(searchKey)) return false;
+  const searchedRows = filterByBidOrModel(orderedRows, search).filter((row) => {
     if (!dateFrom && !dateTo) return true;
     const day = dayKey(row[dateField]);
     return Boolean(day) && (!dateFrom || day >= dateFrom) && (!dateTo || day <= dateTo);
   });
-  const visibleRows = searchedRows.filter((row) => matchesReply(row, replyFilter));
-  const filtersActive = Boolean(search.trim() || dateFrom || dateTo || replyFilter !== "all");
+  const visibleRows = searchedRows;
+  const filtersActive = Boolean(search.trim() || dateFrom || dateTo);
   const changeFilter = (setter) => (event) => { setter(event.target.value); setPage(1); };
-  const clearFilters = () => { setSearch(""); setReplyFilter("all"); setDateFrom(""); setDateTo(""); setPage(1); };
+  const clearFilters = () => { setSearch(""); setDateFrom(""); setDateTo(""); setPage(1); };
   const { pageRows, pageCount, currentPage, offset } = paginate(visibleRows, page);
   const allVisibleSelected = pageRows.length > 0 && pageRows.every((row) => selectedIds.has(row.id));
 
@@ -191,27 +182,7 @@ export default function RepresentationBidsPanel() {
       <div className="flex min-h-[76px] flex-wrap items-center justify-between gap-4 border-b border-gray-200 px-5 py-4">
         <div className="flex flex-wrap items-center gap-4">
           <h2 className="text-lg font-bold text-slate-900">My Representation</h2>
-          <label className="relative block w-72 max-w-full">
-            <span className="sr-only">Search by bid number</span>
-            <FaSearch className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-400" aria-hidden="true" />
-            <input
-              type="search"
-              value={search}
-              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
-              placeholder="Search bid no. (GEM/2026/B/8291220 or 8291220)"
-              className="w-full rounded border border-gray-300 py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100"
-            />
-          </label>
-          <label className="flex items-center gap-2 text-sm font-semibold text-slate-700">
-            Reply:
-            <select value={replyFilter} onChange={changeFilter(setReplyFilter)} className={filterClass}>
-              {REPLY_FILTERS.map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label} ({searchedRows.filter((row) => matchesReply(row, value)).length})
-                </option>
-              ))}
-            </select>
-          </label>
+          <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} placeholder={BID_OR_MODEL_PLACEHOLDER} />
           <div className="flex flex-wrap items-center gap-2 text-sm font-semibold text-slate-700">
             <select value={dateField} onChange={changeFilter(setDateField)} aria-label="Date to filter by" className={filterClass}>
               {DATE_FIELDS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -247,12 +218,11 @@ export default function RepresentationBidsPanel() {
         <thead className="bg-slate-800 text-[11px] uppercase tracking-wider text-white">
           <tr>
             <th className="w-[5%] px-2 py-3">S.No.</th>
-            <th className="w-[16%] px-2 py-3">Bid No.</th>
-            <th className="w-[14%] px-2 py-3">Department Name And Address</th>
-            <th className="w-[14%] px-2 py-3">Items</th>
+            <th className="w-[20%] px-2 py-3">Bid No.</th>
+            <th className="w-[19%] px-2 py-3">Department Name And Address</th>
+            <th className="w-[19%] px-2 py-3">Items</th>
             <th className="w-[8%] px-2 py-3">End Date</th>
             <th className="w-[9%] px-2 py-3">Submitted On</th>
-            <th className="w-[15%] px-2 py-3">Representations</th>
             <th className="w-[8%] px-2 py-3">Reply</th>
             <th className="w-[11%] px-2 py-3 text-center">
               <div className="flex items-center justify-center gap-3">
@@ -281,22 +251,6 @@ export default function RepresentationBidsPanel() {
               <td className="px-2 py-3 text-sm font-medium text-gray-800">{row.item_name || "-"}</td>
               <td className="px-2 py-3 text-sm text-gray-700">{formatDate(row.end_date)}</td>
               <td className="px-2 py-3 text-sm text-gray-700">{formatDateTime(row.submitted_at)}</td>
-              <td className="px-2 py-3">
-                <button
-                  type="button"
-                  onClick={() => { setShowReplies(false); setSelected(row); }}
-                  className="inline-flex flex-wrap items-center gap-2 text-left text-sm font-bold text-sky-700 hover:text-sky-900"
-                  aria-label={`View ${(row.representations || []).length} representations for bid ${row.bid_no}`}
-                >
-                  <span>Representation</span>
-                  <span className="relative inline-flex shrink-0 pr-1.5 pt-1.5">
-                    <FaEye className="text-lg text-blue-600" aria-hidden="true" />
-                    <span className="absolute right-[-3px] top-[-3px] flex h-4 min-w-4 items-center justify-center rounded-full bg-green-500 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white">
-                      {(row.representations || []).length}
-                    </span>
-                  </span>
-                </button>
-              </td>
               <td className="px-2 py-3">
                 {repliedRows(row).length > 0 ? (
                   <button
@@ -344,10 +298,10 @@ export default function RepresentationBidsPanel() {
             </tr>
           ))}
           {rows.length > 0 && visibleRows.length === 0 && (
-            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">No bid matches these filters.</td></tr>
+            <tr><td colSpan="8" className="py-16 text-center text-sm text-gray-500">No bid matches these filters.</td></tr>
           )}
           {rows.length === 0 && (
-            <tr><td colSpan="9" className="py-16 text-center text-sm text-gray-500">
+            <tr><td colSpan="8" className="py-16 text-center text-sm text-gray-500">
               No representations yet. Log in to GeM with the Representation ID and click My Representation in the extension.
             </td></tr>
           )}

@@ -27,6 +27,7 @@ import {
   FaTags,
   FaBan,
   FaCalendarTimes,
+  FaGavel,
 } from "react-icons/fa";
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
@@ -148,7 +149,7 @@ const normalizeDailyData = (data = []) =>
     total:    Number(item.total    ?? 0),
   }));
 
-const MetricCard = ({ icon, num, label, gradient, iconBg, loading = false, onClick }) => (
+const MetricCard = ({ icon, num, label, note, gradient, iconBg, loading = false, onClick }) => (
   <div
     onClick={onClick}
     role={onClick ? "link" : undefined}
@@ -170,6 +171,7 @@ const MetricCard = ({ icon, num, label, gradient, iconBg, loading = false, onCli
         <p className="text-4xl font-extrabold text-white leading-none">{num ?? "—"}</p>
       )}
       <p className="text-sm font-medium mt-1 text-white opacity-90">{label}</p>
+      {note && <p className="text-xs mt-0.5 text-white opacity-80">{note}</p>}
     </div>
   </div>
 );
@@ -634,6 +636,17 @@ const AdminNavbar = () => {
           >
             <FaChartLine className="text-blue-400" />
             <span className="text-sm font-medium">Admin Dashboard</span>
+          </button>
+
+          {/* Bids cancelled from Representation Bids, with their reasons. */}
+          <button
+            type="button"
+            onClick={() => navigate("/admin-dashboard/representation-cancelled-bids")}
+            aria-current={isActive("/admin-dashboard/representation-cancelled-bids") ? "page" : undefined}
+            className={`mb-3 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-left transition ${isActive("/admin-dashboard/representation-cancelled-bids") ? "bg-gray-700/70 text-white" : "text-gray-200 hover:bg-gray-700/50"}`}
+          >
+            <FaGavel className="text-red-400" />
+            <span className="text-sm font-medium">Representation Cancel Bid</span>
           </button>
 
           {}

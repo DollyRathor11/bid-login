@@ -298,7 +298,10 @@
   // before they became our products are read again once.
   // V6: GeM renamed High End Desktop Computer to "Advanced Desktops"; bids
   // rejected under the new name before it was matched are read again once.
-  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV6";
+  // V7: bids rejected for a reason that later changed (end date over 120
+  // days, unreadable date or quantity) had become known for good; they are
+  // read again once, and such bids are no longer made known.
+  const OPPORTUNITY_KNOWN_BIDS_KEY = "gemOpportunityKnownBidsV7";
   // Bids read by the scan in progress. They only become "known" once that
   // scan completes; an interrupted run must not hide the pages it never read.
   const OPPORTUNITY_RUN_BIDS_KEY = "gemOpportunityRunBids";
@@ -334,12 +337,42 @@
     return cards.length > 0 && cards.every(({ bidNo }) => knownBids[bidNo]);
   }
 
-  function mergeKnownBids(knownBids, runBids, now = Date.now()) {
+  // Rejections that can change before the bid ends: the end date comes
+  // within 120 days, a corrigendum fixes the dates, a value that could not be
+  // read is read next time, the software accepts a renamed product. Such a
+  // bid is never added to the known list, so every scan reads it again; it
+  // was once missed for good after one such rejection.
+  const OPPORTUNITY_RECHECK_REASONS = new Set([
+    "date", "over120", "quantity_unread", "detail",
+    "invalid_date", "invalid_offer_validity", "unsupported_product",
+  ]);
+
+  function mergeKnownBids(knownBids, runBids, now = Date.now(), rejectedLog = {}) {
     const merged = {};
     for (const [bidNo, seenAt] of Object.entries({ ...knownBids, ...runBids })) {
+      if (OPPORTUNITY_RECHECK_REASONS.has(rejectedLog[bidNo]?.reason)) continue;
       if (now - Number(seenAt || 0) < OPPORTUNITY_KNOWN_BID_TTL_MS) merged[bidNo] = seenAt;
     }
     return merged;
+  }
+
+  // Once a day a scan of each category set reads every page, not stopping at
+  // already-read pages: a bid GeM lists below them (published late, or with
+  // an older start date) is found within a day. Read bids are still skipped
+  // without opening, so only page turns are added.
+  const OPPORTUNITY_FULL_SCAN_KEY = "gemOpportunityFullScanAt";
+  const OPPORTUNITY_FULL_SCAN_EVERY_MS = 24 * 3600000;
+
+  function fullScanDue(fullScans, key, now = Date.now()) {
+    return now - Number(fullScans?.[key] || 0) >= OPPORTUNITY_FULL_SCAN_EVERY_MS;
+  }
+
+  // Bids of a rejected log ruled out from a card whose item list was cut
+  // short: earlier versions decided those from the card.
+  function cardRejectsToReadAgain(rejectedLog) {
+    return Object.entries(rejectedLog || {})
+      .filter(([, entry]) => entry?.from === "card" && /(?:\.\.\.|…)\s*$/.test(String(entry.items || "")))
+      .map(([bidNo]) => bidNo);
   }
 
   // Full GeM item names, for matching the shortened names on a seller-list
@@ -374,6 +407,12 @@
       .map((item) => item.replace(/\s*\(Q\d+\)\s*/gi, " ").replace(/\s*(?:\.\.\.|…)\s*$/, "").replace(/\s+/g, " ").trim())
       .filter(Boolean);
     if (!items.length || /\bPAC\b/i.test(itemsText)) return "";
+    // GeM cuts a long item list short ("All in One Personal Computers,...",
+    // "Entry and Mid Level Desktop Co..."): more items may be hidden, so the
+    // bid may be a bunch, which has no quantity rule and may hold one of our
+    // products. GEM/2026/B/8396655, a bunch, was rejected as "quantity below
+    // 5" from such a card. Only a card showing the whole list decides here.
+    if (/(?:\.\.\.|…)\s*$/.test(itemsText)) return "";
     const isBunch = items.length > 1;
     const productOf = (item) => {
       const lower = item.toLowerCase();
@@ -2114,7 +2153,8 @@
     ["desktop", /^advanced\s+deskto(?:ps?)?$/i],
     ["aio", /^all\s+in\s+one\s+personal\s+computers$/i],
     ["workstation", /^fixed\s+computer\s+workstation(?:\s*\(v\d+\))?$/i],
-    ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?$/i],
+    // GeM now adds "/ Consumables for Printers" to the category name.
+    ["toner", /^toner\s+cartridges?\s*(?:\/|and)\s*ink\s+cartridges?(?:\s*\/\s*consum[a-z]*(?:\s+for(?:\s+p[a-z]*)?)?)?$/i],
     ["printer", /^a4\b(?=[\s\S]*(?:multifunction|\bmfp\b))(?=[\s\S]*(?:printer|\bp\b))[\s\S]*$/i],
   ];
   // UP-only products (A3 MFP, Scanners (V3), Wide Format CAD/GIS Plotter
@@ -2825,15 +2865,38 @@
       // read bids; this scan jumps to where it stopped (see below).
       const categories = currentCategoryQueries();
       const includePersonalComputers = categories.includes(AIO_PERSONAL_COMPUTERS);
-      const knownBidsKey = includePersonalComputers ? OPPORTUNITY_KNOWN_BIDS_KEY + ":aio-personal-v2" : OPPORTUNITY_KNOWN_BIDS_KEY;
+      // Toner: GeM renamed the category ("/ Consumables for Printers"), and
+      // bids under the new name were rejected before, so a Toner scan reads
+      // every bid again once.
+      const includeToner = categories.includes("Toner Cartridges / Ink Cartridges");
+      const knownBidsKey = (includePersonalComputers ? OPPORTUNITY_KNOWN_BIDS_KEY + ":aio-personal-v2" : OPPORTUNITY_KNOWN_BIDS_KEY)
+        + (includeToner ? ":toner-consumables" : "");
       const categoryKey = [...categories].sort().join("|") + (includePersonalComputers ? ":v2" : "");
       const knownBids = await storedBidMap(knownBidsKey);
+      const fullScanKey = categoryKey || knownBidsKey;
+      const fullScan = fullScanDue(await storedBidMap(OPPORTUNITY_FULL_SCAN_KEY), fullScanKey);
       const unfinishedScans = await storedBidMap(OPPORTUNITY_UNFINISHED_KEY);
       const unfinished = !resume && categoryKey && unfinishedScans[categoryKey]
         && Date.now() - Number(unfinishedScans[categoryKey].savedAt || 0) < OPPORTUNITY_UNFINISHED_TTL_MS
         ? unfinishedScans[categoryKey] : null;
       const runBids = resume ? await storedBidMap(OPPORTUNITY_RUN_BIDS_KEY) : { ...(unfinished?.bids || {}) };
       if (!resume) await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
+      if (!resume) {
+        // A bid the last scan ruled out from a card whose item list GeM cut
+        // short ("All in One Personal Computers,...") may be a bunch the card
+        // could not show; it is read again from its detail.
+        // Saved at once: the log is cleared below, so a scan stopped early must
+        // not leave them known.
+        const readAgain = cardRejectsToReadAgain(await storedBidMap(OPPORTUNITY_REJECTED_LOG_KEY));
+        for (const bidNo of readAgain) {
+          delete knownBids[bidNo];
+          delete runBids[bidNo];
+        }
+        if (readAgain.length) {
+          await storeBidMap(knownBidsKey, knownBids);
+          await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, runBids);
+        }
+      }
       const rejectedLog = resume ? await storedBidMap(OPPORTUNITY_REJECTED_LOG_KEY) : {};
       if (!resume) await storeBidMap(OPPORTUNITY_REJECTED_LOG_KEY, rejectedLog);
       const logRejected = async (bidNo, card, reason, from) => {
@@ -2902,7 +2965,8 @@
         // With Latest First sorting, new bids come first. Once whole pages
         // contain only bids the previous completed scan already read, every
         // later page is older still, so stop instead of re-reading them.
-        if (latestFirst && isKnownOpportunityPage(cards, knownBids)) {
+        // The day's full scan reads on to the last page.
+        if (latestFirst && !fullScan && isKnownOpportunityPage(cards, knownBids)) {
           knownPages += 1;
           if (knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP) {
             stoppedAtKnownBids = true;
@@ -3012,7 +3076,10 @@
         page += 1;
         serverRecoveryAttempts = 0;
       }
-      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids));
+      await storeBidMap(knownBidsKey, mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog));
+      if (fullScan && !stoppedAtKnownBids) {
+        await storeBidMap(OPPORTUNITY_FULL_SCAN_KEY, { ...(await storedBidMap(OPPORTUNITY_FULL_SCAN_KEY)), [fullScanKey]: Date.now() });
+      }
       await storeBidMap(OPPORTUNITY_RUN_BIDS_KEY, {});
       await saveUnfinished(true);
       let recheck;
@@ -3025,7 +3092,7 @@
       const recheckSummary = ` Corrigendum re-check of saved bids: ${recheck.checked} checked, ${recheck.found} new corrigendum, ${recheck.notFound} not in this category/list${recheck.error ? ` (${recheck.error})` : ""}.`;
       await progress(
         "complete",
-        `${stoppedAtKnownBids ? `Reached already-read bids on page ${page}; older pages were skipped` : "Selected category scan complete"}. Checked ${checked} bids; ${opportunitySaveSummary(saved, created, updated, rejected.api, apiReasons)}; ${corrigendaFound} with a corrigendum.${recheckSummary} Select the next category manually and scan again.`,
+        `${stoppedAtKnownBids ? `Reached already-read bids on page ${page}; older pages were skipped` : fullScan ? `Daily full scan complete: all ${page} pages read` : "Selected category scan complete"}. Checked ${checked} bids; ${opportunitySaveSummary(saved, created, updated, rejected.api, apiReasons)}; ${corrigendaFound} with a corrigendum.${recheckSummary} Select the next category manually and scan again.`,
         { page, saved, checked },
       );
       sessionStorage.removeItem("acxxelOpportunityResume");
@@ -3050,12 +3117,13 @@
     }
   }
 
-  // My Representation scan: walks the same Ongoing Bids list as Bid To Be
-  // Participated (with the categories selected on the page) and saves every
-  // bid whose My Representations table has rows. The background starts it
-  // only under the "Representation" GeM login, the one GeM shows them to.
-  // Like Bid To Be Participated it recovers by reloading GeM and continuing at
-  // the same page, and Retry Scan continues from there.
+  // My Representation scan: reads only the bids users marked "For
+  // Representation" (still open on GeM). Each one is searched by its bid
+  // number on Ongoing Bids, its My Representations popup is opened and the
+  // rows are saved. The background starts it only under the "Representation"
+  // GeM login, the one GeM shows them to. It recovers by reloading GeM and
+  // continuing at the same bid, and Retry Scan continues from there
+  // (`page` in the resume state is the 1-based position in the marked list).
   async function scanRepresentationPages(resume = null) {
     if (syncing) throw new Error("A GeM bid sync is already running in this tab.");
     syncing = true;
@@ -3066,68 +3134,68 @@
     let saved = Number(resume?.saved || 0);
     let checked = Number(resume?.checked || 0);
     let failed = Number(resume?.failed || 0);
+    const notFound = Array.isArray(resume?.notFound) ? [...resume.notFound] : [];
     let failedInARow = 0;
     let serverRecoveryAttempts = Number(resume?.serverRecoveryAttempts || 0);
-    // A page is read again from its start, so it resumes with the counts it began with.
-    let pageStart = { saved, checked, failed };
-    const categoryQueries = resume?.categoryQueries || selectedOpportunityCategories();
+    let bids = Array.isArray(resume?.bids) ? resume.bids : null;
     const say = (status, message) => progress(status, `[My Representation] ${message}`, { page, saved, checked, mode: "representation" });
     const resumeState = (resumePage = page, attempts = 0) => ({
       mode: "representation",
       page: resumePage,
-      ...(resumePage === page ? pageStart : { saved, checked, failed }),
-      categoryQueries,
+      saved,
+      checked,
+      failed,
+      notFound,
+      bids,
+      categoryQueries: [],
       serverRecoveryAttempts: attempts,
     });
     const reloadOrFail = async (resumePage, reason, failure) => {
       if (serverRecoveryAttempts < MAX_SERVER_RECOVERY_ATTEMPTS) {
         await reloadAndResumeOpportunityScan(
           resumeState(resumePage, serverRecoveryAttempts + 1),
-          `[My Representation] ${reason} Reloading GeM and continuing at page ${resumePage} automatically (${serverRecoveryAttempts + 1}/${MAX_SERVER_RECOVERY_ATTEMPTS})...`,
+          `[My Representation] ${reason} Reloading GeM and continuing at bid ${resumePage} automatically (${serverRecoveryAttempts + 1}/${MAX_SERVER_RECOVERY_ATTEMPTS})...`,
         );
       }
       throw new Error(failure);
     };
     opportunityRetryState = () => resumeState();
     try {
-      await say("running", resume ? `Restoring page ${page}...` : "Preparing GeM Ongoing Bids...");
+      if (!bids) {
+        await say("running", "Reading the bids marked For Representation...");
+        bids = (await runtimeMessage({ type: "GET_MARKED_REPRESENTATION_BIDS" })).bidNos || [];
+      }
+      if (!bids.length) {
+        opportunityRetryState = null;
+        sessionStorage.removeItem("acxxelOpportunityResume");
+        await say("complete", "No open bid is marked For Representation. Nothing to scan.");
+        return;
+      }
+      await say("running", resume ? `Restoring at bid ${page} of ${bids.length}...` : `Preparing GeM Ongoing Bids for ${bids.length} marked bid(s)...`);
       await applyOpportunityFilters();
-      if (resume && categoryQueries.length) {
-        await say("running", `Selecting GeM categories again: ${categoryQueries.join(", ")}...`);
-        await selectOpportunityCategories(categoryQueries);
+      // A marked bid can be in any category: a ticked category would hide it
+      // from the bid number search.
+      if (selectedOpportunityCategories().length) {
+        await say("running", "Clearing the GeM category filter so every marked bid can be searched...");
+        await clearOpportunityCategory().catch(() => {});
       }
-      if (page > 1) {
-        const firstPageCards = await waitForBidCards(60000, async (seconds) => {
-          await say("running", `Restoring page ${page}: waiting for GeM page 1 to load (${seconds}s)...`);
-        });
-        const firstPageSignature = firstPageCards.map((item) => item.bidNo).join("|");
-        if (!firstPageSignature) {
-          await reloadOrFail(page, `GeM page 1 did not load while restoring page ${page}.`, "GeM page 1 did not load while restoring the scan.");
-        }
-        const restore = await restoreSavedPage(page, firstPageSignature, (message) => say("running", message));
-        if (!restore.restored) {
-          await reloadOrFail(page, `GeM did not show saved page ${page} (${restore.failure}).`, `GeM did not restore page ${page}.`);
-        }
-        await sleep(1500);
-      }
-      const visited = new Set();
-      while (true) {
-        stopIfRequested();
-        pageStart = { saved, checked, failed };
-        const cards = await waitForBidCards(180000, async (seconds) => {
-          await say("running", `Waiting for GeM bid cards on page ${page} to load (${seconds}s)...`);
-        });
-        const signature = cards.map((item) => item.bidNo).join("|");
-        if (!signature) {
-          await reloadOrFail(page, `GeM stopped showing bid cards on page ${page}.`, `GeM bid cards did not load on page ${page}.`);
-        }
-        if (visited.has(signature)) throw new Error(`My Representation scan repeated page ${page}.`);
-        visited.add(signature);
-        for (const { bidNo } of cards) {
+      const input = bidSearchInput();
+      if (!input) throw new Error("GeM bid search box was not found.");
+      try {
+        for (; page <= bids.length; page += 1) {
+          const bidNo = bids[page - 1];
           stopIfRequested();
           await waitWhilePaused({ page, saved, checked });
-          const card = currentCards().find((item) => item.bidNo === bidNo)?.card;
-          if (!card) continue;
+          await say("running", `Checking ${bidNo} (${page}/${bids.length})...`);
+          const card = await findBidBySearch(bidNo, bidSearchInput() || input);
+          if (!card) {
+            if (gemTransientErrorMessage()) {
+              await reloadOrFail(page, `GeM showed an error while searching ${bidNo}.`, `GeM did not answer the search for ${bidNo}.`);
+            }
+            notFound.push(bidNo);
+            await say("running", `${bidNo} was not found on GeM Ongoing Bids; skipped.`);
+            continue;
+          }
           checked += 1;
           const result = await representationsFor(card);
           if (result.error) {
@@ -3141,8 +3209,13 @@
             continue;
           }
           failedInARow = 0;
-          if (!result.rows.length) continue;
-          const raw = text(card);
+          serverRecoveryAttempts = 0;
+          if (!result.rows.length) {
+            await say("running", `${bidNo}: no representation on GeM yet.`);
+            continue;
+          }
+          const liveCard = currentCards().find((item) => item.bidNo === bidNo)?.card || card;
+          const raw = text(liveCard);
           const itemName = valueAfterLabel(raw, ["Items", "Item", "Product Name", "Product"]).replace(/^s\s*:\s*/i, "");
           const quantityText = valueAfterLabel(raw, ["Quantity"]);
           const record = {
@@ -3163,34 +3236,27 @@
           }
           saved += response.saved;
           await say("running", `Saved ${bidNo}: ${result.rows.length} representation(s).`);
+          // GeM rate-limits rapid searches.
+          await sleep(1500 + Math.floor(Math.random() * 1500));
         }
-        await say("running", `Page ${page} done: checked ${checked}, ${saved} with representations${failed ? `, ${failed} not read` : ""}.`);
-        // Same pause as the other scans: GeM rate-limits rapid page changes.
-        await sleep(3000 + Math.floor(Math.random() * 2000));
-        stopIfRequested();
-        serverRecoveryAttempts = 0;
-        let advance;
-        try {
-          advance = await advancePageWithRecovery(signature, page, async (attempt, reason) => {
-            await say("running", `GeM pagination on page ${page} is ${reason}; retrying (${attempt}/${MAX_PAGINATION_RECOVERY_ATTEMPTS})...`);
-          });
-        } catch (paginationError) {
-          if (paginationError.code === "GEM_SYNC_STOPPED") throw paginationError;
-          await reloadOrFail(page + 1, `GeM pagination failed on page ${page}.`, paginationError.message);
-        }
-        if (!advance.advanced) break;
-        page += 1;
+      } finally {
+        // Leaving a bid number in the search box would filter the next scan.
+        const current = bidSearchInput();
+        if (current?.value) await submitBidSearch(current, "").catch(() => {});
       }
+      page = bids.length;
       opportunityRetryState = null;
       sessionStorage.removeItem("acxxelOpportunityResume");
-      await say("complete", `Scan complete. Checked ${checked} bids; ${saved} with representations saved${failed ? `; ${failed} could not be read` : ""}.`);
+      await say("complete", `Scan complete. Checked ${checked} of ${bids.length} marked bids; ${saved} with representations saved`
+        + `${failed ? `; ${failed} could not be read` : ""}`
+        + `${notFound.length ? `; not found on GeM: ${notFound.join(", ")}` : ""}.`);
     } catch (error) {
       sessionStorage.removeItem("acxxelOpportunityResume");
       if (error.code === "GEM_SYNC_STOPPED") {
-        await say("stopped", `Scan stopped after ${checked} bids; ${saved} with representations saved. Retry Scan continues from page ${page}.`);
+        await say("stopped", `Scan stopped after ${checked} bids; ${saved} with representations saved. Retry Scan continues from bid ${page}.`);
         return;
       }
-      await say("failed", `${error.message || "My Representation scan failed."} Already saved bids are kept; click Retry Scan to continue from page ${page}.`);
+      await say("failed", `${error.message || "My Representation scan failed."} Already saved bids are kept; click Retry Scan to continue from bid ${page}.`);
       error.syncProgressReported = true;
       throw error;
     } finally {

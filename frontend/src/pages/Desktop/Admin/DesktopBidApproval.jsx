@@ -1,4 +1,5 @@
 import { epbgPriceError } from "../../../utils/approvalComponentPrices";
+import RepresentationBids from "../../Admin/RepresentationBids";
 import useApprovalComponentPrices from "../../../hooks/useApprovalComponentPrices";
 import { bidSearchReturnPath, fetchApprovalBidDetail, fetchApprovalBids, isBidSearchPreview, setBidPreviewReadOnly } from "../../../utils/approvalDashboardLinks";
 import { useLocation } from "react-router-dom";
@@ -68,6 +69,8 @@ const TABS = [
   { id: "re-analyze", label: "Re-Analyze", icon: "⚠️", color: "text-rose-600", border: "border-rose-600" },
   { id: "approved", label: "Approved", icon: "✅", color: "text-emerald-600", border: "border-emerald-600" },
   { id: "rejected", label: "Rejected", icon: "⛔", color: "text-red-800", border: "border-red-800" },
+  // Bids users marked "For Representation" in this product (not approval bids).
+  { id: "representation", label: "Representation Bid", icon: "📝", color: "text-indigo-600", border: "border-indigo-600" },
 ];
 
 const GENERAL_DOCS = [
@@ -454,7 +457,7 @@ function SpecialDocView({ form }) {
 export default function DesktopBidApproval() {
   const [activeTab, setActiveTab] = useState(() => {
     const status = new URLSearchParams(window.location.search).get("status");
-    return ["pending", "approved", "re-analyze", "rejected"].includes(status) ? status : "pending";
+    return ["pending", "approved", "re-analyze", "rejected", "representation"].includes(status) ? status : "pending";
   });
   const [bids, setBids] = useState([]);
   const gemBidLinks = useGemBidLinks(bids);
@@ -473,6 +476,7 @@ export default function DesktopBidApproval() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [bidSearch, setBidSearch] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [selectedBidIds, setSelectedBidIds] = useState(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
@@ -512,6 +516,8 @@ export default function DesktopBidApproval() {
   };
 
   const fetchBids = async () => {
+    // The Representation Bid tab loads its own list.
+    if (activeTab === "representation") { setBids([]); setLoading(false); return; }
     setLoading(true);
     try {
       const res = await fetchApprovalBids("desktop", activeTab);
@@ -815,9 +821,10 @@ export default function DesktopBidApproval() {
     { label: "Action", width: "w-32" },
   ];
 
-  const totalPages = Math.ceil(bids.length / ROWS_PER_PAGE);
+  const filteredBids = filterByBidNo(bids, bidSearch);
+  const totalPages = Math.ceil(filteredBids.length / ROWS_PER_PAGE);
   const startIdx = (currentPage - 1) * ROWS_PER_PAGE;
-  const pageBids = bids.slice(startIdx, startIdx + ROWS_PER_PAGE);
+  const pageBids = filteredBids.slice(startIdx, startIdx + ROWS_PER_PAGE);
   const half = Math.floor(MAX_PAGE_BTNS / 2);
   let pageStart = Math.max(1, currentPage - half);
   let pageEnd = Math.min(totalPages, pageStart + MAX_PAGE_BTNS - 1);
@@ -853,19 +860,26 @@ export default function DesktopBidApproval() {
             )}
           </button>
         ))}
+        {activeTab !== "representation" && (
+          <BidSearchBox value={bidSearch} onChange={(value) => { setBidSearch(value); setCurrentPage(1); }} className="mb-3 ml-auto basis-96" />
+        )}
         {activeTab === "approved" && selectedBidIds.size > 0 && (
           <button type="button" onClick={handleBulkDelete} disabled={bulkDeleting}
-            className="mb-3 ml-auto inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
+            className="mb-3 inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
             <FaTrash aria-hidden="true" />
             {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedBidIds.size})`}
           </button>
         )}
       </div>
 
-      {loading ? (
+      {activeTab === "representation" ? (
+        <div className="p-4"><RepresentationBids product="desktop" embedded /></div>
+      ) : loading ? (
         <div className="p-20 text-center text-gray-400">Loading...</div>
       ) : bids.length === 0 ? (
         <div className="p-20 text-center text-gray-400">No records found</div>
+      ) : filteredBids.length === 0 ? (
+        <div className="p-20 text-center text-gray-400">No bids match this bid number.</div>
       ) : (
         <>
           <div className="overflow-x-auto">
@@ -949,8 +963,8 @@ export default function DesktopBidApproval() {
           {totalPages > 1 && (
             <div className="flex items-center justify-center px-6 py-4 border-t border-gray-100 bg-gray-50 gap-4">
               <p className="text-xs text-gray-500">
-                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, bids.length)}</span>{" "}
-                of <span className="font-semibold text-gray-700">{bids.length}</span>
+                Showing <span className="font-semibold text-gray-700">{startIdx + 1}–{Math.min(startIdx + ROWS_PER_PAGE, filteredBids.length)}</span>{" "}
+                of <span className="font-semibold text-gray-700">{filteredBids.length}</span>
               </p>
               <div className="flex items-center gap-1">
                 <button type="button" disabled={currentPage === 1} onClick={() => setCurrentPage((p) => p - 1)}

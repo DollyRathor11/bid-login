@@ -86,7 +86,7 @@ function knownBidHelpers() {
   assert.ok(start >= 0 && end > start, "known-bid helpers must remain discoverable");
   const context = {};
   vm.runInNewContext(
-    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, OPPORTUNITY_KNOWN_BID_TTL_MS };`,
+    `${source.slice(start, end)}; helpers = { isKnownOpportunityPage, mergeKnownBids, fullScanDue, cardRejectsToReadAgain, OPPORTUNITY_KNOWN_BID_TTL_MS, OPPORTUNITY_FULL_SCAN_EVERY_MS };`,
     context,
   );
   return context.helpers;
@@ -125,6 +125,7 @@ test("accepts exactly the six approved opportunity categories", () => {
     ["All In One Personal Computers (Q2)", "aio"],
     ["Fixed Computer Workstation (Q2)", "workstation"],
     ["Toner Cartridges / Ink Cartridges (Q2)", "toner"],
+    ["Toner Cartridges / Ink Cartridges / Consumables for Printers (Q2)", "toner"],
     ["A4 and Legal Size Multifunction Printer (MFP) (Q2)", "printer"],
   ];
   for (const [category, productType] of categories) {
@@ -365,6 +366,38 @@ test("completed runs add their bids to the known list and very old entries expir
   assert.deepEqual(Object.keys(merged).sort(), ["fresh", "kept"]);
 });
 
+test("a bid rejected for a reason that can change is read again by the next scan", () => {
+  const { mergeKnownBids } = knownBidHelpers();
+  const now = 1000;
+  const log = {
+    over120: { reason: "over120" }, unreadQty: { reason: "quantity_unread" }, apiDate: { reason: "invalid_date" },
+    product: { reason: "product" }, pac: { reason: "pac" },
+  };
+  const run = { over120: now, unreadQty: now, apiDate: now, product: now, pac: now, saved: now };
+  assert.deepEqual(Object.keys(mergeKnownBids({}, run, now, log)).sort(), ["pac", "product", "saved"]);
+});
+
+test("bids ruled out from a card with a cut-short item list are read again", () => {
+  const { cardRejectsToReadAgain } = knownBidHelpers();
+  const log = {
+    "GEM/2026/B/8396655": { reason: "quantity", from: "card", items: "All in One Personal Computers,..." },
+    "GEM/2026/B/2": { reason: "product", from: "card", items: "Entry and Mid Level Laptop - N…" },
+    "GEM/2026/B/3": { reason: "quantity", from: "card", items: "All in One Personal Computers" },
+    "GEM/2026/B/4": { reason: "quantity", from: "pdf", items: "All in One Personal Computers,..." },
+  };
+  assert.deepEqual([...cardRejectsToReadAgain(log)], ["GEM/2026/B/8396655", "GEM/2026/B/2"]);
+  assert.equal(cardRejectsToReadAgain(undefined).length, 0);
+});
+
+test("each category set gets one full scan a day", () => {
+  const { fullScanDue, OPPORTUNITY_FULL_SCAN_EVERY_MS } = knownBidHelpers();
+  const now = 10 * OPPORTUNITY_FULL_SCAN_EVERY_MS;
+  assert.equal(fullScanDue({}, "Desktop", now), true);
+  assert.equal(fullScanDue({ Desktop: now - 1000 }, "Desktop", now), false);
+  assert.equal(fullScanDue({ Desktop: now - OPPORTUNITY_FULL_SCAN_EVERY_MS }, "Desktop", now), true);
+  assert.equal(fullScanDue({ Desktop: now - 1000 }, "Toner", now), true);
+});
+
 test("accepts ongoing bids that started more than three days ago", () => {
   const dateStart = source.indexOf("function dateFrom");
   const parserStart = source.indexOf("const OPPORTUNITY_PRODUCTS");
@@ -378,12 +411,12 @@ test("opportunity scan stops after two pages of already-read bids and skips read
   const end = source.indexOf("async function waitForBidCards", start);
   const scan = source.slice(start, end);
   assert.match(scan, /const latestFirst = await applyOpportunityFilters\(\)/);
-  assert.match(scan, /latestFirst && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
+  assert.match(scan, /latestFirst && !fullScan && isKnownOpportunityPage\(cards, knownBids\)[\s\S]*knownPages >= OPPORTUNITY_KNOWN_PAGES_TO_STOP[\s\S]*break/);
   assert.ok(scan.indexOf("isKnownOpportunityPage(cards, knownBids)") < scan.indexOf("opportunityFromBidDetail(bidNo, card)"));
   assert.match(scan, /if \(knownBids\[bidNo\] \|\| runBids\[bidNo\]\) continue;/);
   // Only a completed scan may mark its bids as known.
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf('"complete"'));
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf("catch (error)"));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf('"complete"'));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf("catch (error)"));
 });
 
 test("saves each eligible opportunity immediately and preserves checked progress", () => {
@@ -834,7 +867,7 @@ test("completed opportunity scans re-check saved bids for a later corrigendum", 
 
   const scanStart = source.indexOf("async function scanOpportunityPages");
   const scan = source.slice(scanStart, source.indexOf("async function waitForBidCards", scanStart));
-  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids)") < scan.indexOf("recheckSavedCorrigenda(runBids"));
+  assert.ok(scan.indexOf("mergeKnownBids(knownBids, runBids, Date.now(), rejectedLog)") < scan.indexOf("recheckSavedCorrigenda(runBids"));
   assert.ok(scan.indexOf("recheckSavedCorrigenda(runBids") < scan.indexOf('"complete"'));
 });
 
@@ -949,12 +982,18 @@ test('the seller-list card rules out only bids it can prove ineligible', () => {
   assert.equal(cardReject(card("Fixed Computer Workstation (V2)", 2)), "");
   assert.equal(cardReject(card("All in...", 2)), "");
   assert.equal(cardReject("BID NO: GEM/2026/B/1 Department Name And Address: X"), "");
+  // A list GeM cut short may hide more items (a bunch): never decided here
+  // (GEM/2026/B/8396655 was a bunch rejected as quantity below 5).
+  assert.equal(cardReject(card("All in One Personal Computers,...", 2)), "");
+  assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 2)), "");
+  assert.equal(cardReject(card("Entry and Mid Level Laptop - N...", 50)), "");
+  assert.equal(cardReject(card("Line Interactive UPS With AVR (V2),Online UPS (≤10 KVA) With...", 2)), "");
   // Provable rejects.
-  assert.equal(cardReject(card("Entry and Mid Level Desktop Co...", 2)), "quantity");
+  assert.equal(cardReject(card("Entry and Mid Level Desktop Computer", 2)), "quantity");
+  assert.equal(cardReject(card("All in One Personal Computers", 3)), "quantity");
   assert.equal(cardReject(card("Laptop - Notebook", 50)), "product");
   assert.equal(cardReject(card("Laptop - Notebook,Tablet Computer", 50)), "product");
   assert.equal(cardReject(card("Line Interactive UPS With AVR (V2)", 50)), "product");
-  assert.equal(cardReject(card("Line Interactive UPS With AVR (V2),Online UPS (≤10 KVA) With...", 2)), "product");
   assert.equal(cardReject(card("Laptop - Notebook,Line Interactive UPS With AVR (V2)", 2)), "product");
   // A bunch with one of our products and others may be schedule-wise, which
   // only the bid's PDF tells, so it is read from the detail.
@@ -1173,7 +1212,7 @@ test("reads My Representations rows, keeping a spanned Bid Section and dropping 
   ]);
 });
 
-test("My Representation scan recovers at the same page and can be retried", () => {
+test("My Representation scan reads only marked bids and recovers at the same bid", () => {
   const start = source.indexOf("async function scanRepresentationPages");
   const end = source.indexOf("async function reloadAndResumeOpportunityScan", start);
   const scan = source.slice(start, end);
@@ -1181,7 +1220,10 @@ test("My Representation scan recovers at the same page and can be retried", () =
   assert.match(scan, /mode: "representation",\s+page: resumePage/);
   assert.match(scan, /opportunityRetryState = \(\) => resumeState\(\)/);
   assert.match(scan, /failedInARow >= 3[\s\S]*reloadOrFail\(page, failure, failure\)/);
-  assert.match(scan, /catch \(paginationError\)[\s\S]*reloadOrFail\(page \+ 1/);
+  assert.match(scan, /GET_MARKED_REPRESENTATION_BIDS/);
+  assert.match(scan, /findBidBySearch\(bidNo/);
+  assert.match(scan, /clearOpportunityCategory\(\)/);
+  assert.doesNotMatch(scan, /advancePageWithRecovery/);
   assert.match(source, /resume\.mode === "representation" \? scanRepresentationPages : scanOpportunityPages/);
 });
 

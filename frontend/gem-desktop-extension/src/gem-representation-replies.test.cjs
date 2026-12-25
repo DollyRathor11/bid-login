@@ -33,3 +33,12 @@ test("reads the response publication date", () => {
   assert.equal(publishedOn("Bid No: GEM/2025/B/5894420 Response Publication Date: 10-11-2026 04:15 PM section"), "10-11-2026 04:15 PM");
   assert.equal(publishedOn("nothing here"), "");
 });
+
+test("a reply is kept even when its query cell is empty", () => {
+  const rows = parseReplyRows([
+    ["section", "Query", "Reply"],
+    ["Terms and Conditions", "", "EMD can be exempt as per rules."],
+    ["", "Screen Size", "Already mentioned in ATC"],
+  ]);
+  assert.deepEqual(plain(rows.map((row) => row.reply)), ["EMD can be exempt as per rules.", "Already mentioned in ATC"]);
+});

@@ -74,6 +74,8 @@ import AdminBidAssignments from "./pages/Admin/AdminBidAssignments";
 import ComponentRates from "./pages/Admin/ComponentRates.jsx";
 import AddComponent from "./pages/Admin/AddComponent.jsx";
 import UserAssignedBids from "./pages/User/UserAssignedBids.jsx";
+import RepresentationBids from "./pages/Admin/RepresentationBids";
+import RepresentationCancelledBids from "./pages/Admin/RepresentationCancelledBids";
 
 const AdminWelcome = () => (
   <div className="flex flex-col items-center justify-center h-[60vh] gap-4">
@@ -108,7 +110,8 @@ function App() {
         <Route path="/user" element={<UserNavbar />}>
           <Route index element={<UserDashboard />} />
           <Route path="dashboard" element={<UserDashboard />} />
-          <Route path="bid-to-be-participated" element={<UserAssignedBids />} />
+          <Route path="bid-to-be-participated" element={<UserAssignedBids key="participate" />} />
+          <Route path="representation" element={<UserAssignedBids key="representation" mode="representation" />} />
         </Route>
 
         <Route path="/user/desktop" element={<CreateDesktopBid />} />

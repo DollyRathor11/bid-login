@@ -1,15 +1,74 @@
 import json
+import os
 import re
+import tempfile
+import time
 
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
-from ..models import GemBidResult, GemRepresentationResult
+from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
+from ..bid_models import with_model_numbers
+from .GemAssignments import reply_pending_bid_nos, save_published_replies, sync_my_representation_replies
 from .GemResults import _parse_datetime
+
+
+# The hourly reply scan runs in the extension of every Chrome where Acxxel is
+# logged in. The bids go to one computer an hour (the first to ask); a
+# computer that cannot open GeM All Bids gives them back. Kept in a file so
+# every server worker sees it.
+REPLY_SCAN_LEASE_SECONDS = 55 * 60
+REPLY_SCAN_LEASE_FILE = os.path.join(tempfile.gettempdir(), "representation_reply_scan_lease.json")
+
+
+def _lease_until():
+    try:
+        with open(REPLY_SCAN_LEASE_FILE, encoding="utf-8") as handle:
+            return float(json.load(handle).get("until", 0))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return 0.0
+
+
+def _set_lease(until):
+    try:
+        with open(REPLY_SCAN_LEASE_FILE, "w", encoding="utf-8") as handle:
+            json.dump({"until": until}, handle)
+    except OSError:
+        pass
+
+
+def take_reply_scan(bid_numbers, now=None):
+    """The bids for an auto scan, or [] while another computer has this
+    hour's scan. Taken only when there is something to scan."""
+    now = now or time.time()
+    if not bid_numbers:
+        return [], False
+    if _lease_until() > now:
+        return [], True
+    _set_lease(now + REPLY_SCAN_LEASE_SECONDS)
+    return bid_numbers, False
+
+
+def release_reply_scan():
+    _set_lease(0)
+
+
+def _reply_scan_request(request):
+    """The calls of the hourly reply scan: its bids, its replies, giving it back."""
+    if request.method == "GET":
+        return bool(request.GET.get("reply_pending") and request.GET.get("auto"))
+    if request.method != "POST":
+        return False
+    try:
+        body = json.loads(request.body or "{}")
+    except (TypeError, ValueError):
+        return False
+    return isinstance(body, dict) and body.get("action") in ("published_replies", "reply_scan_release")
 
 
 # A bid is deleted from the representation list once its GeM End Date has
@@ -33,6 +92,78 @@ def _representation_data(result):
         "submitted_at": result.submitted_at.isoformat() if result.submitted_at else "",
         "last_synced_at": result.last_synced_at.isoformat(),
     }
+
+
+def bid_quantities(bid_nos):
+    """{BID NO: quantity} from the product bids priced for these bids, else
+    from the Post Bid results, clarifications or counter offers."""
+    from ..models import DesktopBid, PrinterBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return {}
+    ensure_aio_table()
+    ensure_toner_table()
+    quantities = {}
+    from ..models import GemBidResult, GemClarificationResult, GemCounterOffer
+
+    sources = [(model, "qty") for model in (DesktopBid, WorkstationBid, PrinterBid, AioBid, TonerBid)]
+    sources += [(model, "quantity") for model in (GemBidResult, GemClarificationResult, GemCounterOffer)]
+    for model, field in sources:
+        for bid_no, qty in model.objects.filter(bid_no__in=wanted).values_list("bid_no", field):
+            key = str(bid_no).strip().upper()
+            if qty and key not in quantities:
+                quantities[key] = qty
+    return quantities
+
+
+def replied_assignment_rows(skip_bid_nos, product_type=""):
+    """Bids whose GeM replies the hourly reply scan saved on the assignment
+    but which are not in My Representation (filed from another GeM login),
+    shaped like My Representation rows ("from_replies"):
+    a delete hides them (my_representation_hidden_at). Ended bids are left
+    out, as My Representation drops them."""
+    skip = {str(bid_no or "").strip().upper() for bid_no in skip_bid_nos}
+    queryset = (
+        GemBidAssignment.objects.select_related("opportunity")
+        .filter(representation_marked_at__isnull=False, my_representation_hidden_at__isnull=True)
+        .exclude(status="skipped")
+        .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now()))
+    )
+    if product_type:
+        queryset = queryset.filter(opportunity__product_type=product_type)
+    best = {}
+    for row in queryset:
+        replies = [item for item in row.representation_replies or [] if isinstance(item, dict) and item.get("reply")]
+        key = row.opportunity.bid_no.strip().upper()
+        if replies and key not in skip and len(replies) > len(best.get(key, (None, []))[1]):
+            best[key] = (row, replies)
+    quantities = bid_quantities(row.opportunity.bid_no for row, _ in best.values())
+    results = []
+    for row, replies in best.values():
+        opportunity = row.opportunity
+        results.append({
+            "id": f"reply-{row.id}",
+            "from_replies": True,
+            "bid_no": opportunity.bid_no,
+            "product_type": opportunity.product_type,
+            "item_name": opportunity.product_name,
+            "quantity": quantities.get(opportunity.bid_no.strip().upper()),
+            "department": opportunity.department,
+            "start_date": opportunity.bid_date.isoformat() if opportunity.bid_date else "",
+            "end_date": opportunity.end_date.isoformat() if opportunity.end_date else "",
+            "representations": [{
+                "bid_section": item.get("section", ""),
+                "representation": item.get("query", ""),
+                "reply": item.get("reply", ""),
+                "reply_published_on": item.get("published_on", ""),
+            } for item in replies],
+            "submitted_at": row.representation_marked_at.isoformat(),
+            "last_synced_at": (row.representation_returned_at or row.representation_marked_at).isoformat(),
+        })
+    return results
 
 
 def _clean_rows(value):
@@ -129,24 +260,46 @@ def _save_replies(body):
 @csrf_exempt
 @require_http_methods(["GET", "POST", "DELETE"])
 def gem_representation_results(request):
-    user, error = _require_role(request, {"admin", "analyser", "management"})
+    user, error = _require_role(request, {"admin", "analyser", "management", "user"})
     if error:
         return error
+    if user.role == "user" and not _reply_scan_request(request):
+        # A user's Chrome runs only the hourly reply scan.
+        return JsonResponse({"error": "You are not authorized for this action."}, status=403)
 
     if request.method == "GET":
         delete_ended_representations()
         scope = GemRepresentationResult.objects.all()
+        # My Representation scan reads only the bids users marked "For
+        # Representation" that have not ended yet.
+        if request.GET.get("marked"):
+            marked = GemBidAssignment.objects.filter(
+                representation_marked_at__isnull=False,
+            ).filter(
+                Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now())
+            ).order_by("representation_marked_at")
+            return JsonResponse({"bid_numbers": list(marked.values_list("opportunity__bid_no", flat=True))})
+        # Representation Replies scan: every marked bid not ended, waiting for
+        # a reply or already replied, FILED ones first (reply_pending_bid_nos).
+        if request.GET.get("reply_pending"):
+            if request.GET.get("auto"):
+                bid_numbers, taken = take_reply_scan(reply_pending_bid_nos())
+                return JsonResponse({"bid_numbers": bid_numbers, "taken": taken})
+            return JsonResponse({"bid_numbers": reply_pending_bid_nos()})
         if request.GET.get("pending_replies"):
             return JsonResponse({"bid_numbers": [
                 item.bid_no for item in scope if _has_pending_reply(item.representations)
             ]})
         product_type = request.GET.get("product", "").strip().lower()
-        if product_type in dict(GemBidResult.PRODUCT_CHOICES):
+        if product_type not in dict(GemBidResult.PRODUCT_CHOICES):
+            product_type = ""
+        if product_type:
             scope = scope.filter(product_type=product_type)
-        return JsonResponse({
-            "summary": {"total": scope.count()},
-            "results": [_representation_data(item) for item in scope[:2000]],
-        })
+        results = [_representation_data(item) for item in scope[:2000]]
+        # Plus every bid with a GeM reply filed from another GeM login.
+        results += replied_assignment_rows(
+            GemRepresentationResult.objects.values_list("bid_no", flat=True), product_type)
+        return JsonResponse({"summary": {"total": len(results)}, "results": with_model_numbers(results)})
 
     try:
         body = json.loads(request.body or "{}")
@@ -157,21 +310,39 @@ def gem_representation_results(request):
         raw_ids = body.get("ids", [])
         if not isinstance(raw_ids, list):
             return JsonResponse({"error": "ids must be a list."}, status=400)
-        result_ids = []
+        result_ids, assignment_ids = [], []
         for value in raw_ids:
+            text = str(value)
+            target = assignment_ids if text.startswith("reply-") else result_ids
             try:
-                result_ids.append(int(value))
+                target.append(int(text[len("reply-"):] if text.startswith("reply-") else text))
             except (TypeError, ValueError):
                 continue
-        if not result_ids:
+        if not result_ids and not assignment_ids:
             return JsonResponse({"error": "Select at least one bid."}, status=400)
         rows = GemRepresentationResult.objects.filter(id__in=result_ids)
         deleted_ids = list(rows.values_list("id", flat=True))
         rows.delete()
+        # A bid listed for its replies: hide it (every assignment of the bid),
+        # keeping the replies and the user's badge.
+        hidden = []
+        for assignment in GemBidAssignment.objects.select_related("opportunity").filter(id__in=assignment_ids):
+            GemBidAssignment.objects.filter(opportunity=assignment.opportunity).update(my_representation_hidden_at=timezone.now())
+            hidden.append(f"reply-{assignment.id}")
+        deleted_ids += hidden
         return JsonResponse({"deleted": len(deleted_ids), "deleted_ids": deleted_ids})
 
+    if isinstance(body, dict) and body.get("action") == "reply_scan_release":
+        release_reply_scan()
+        return JsonResponse({"released": True})
+
+    if isinstance(body, dict) and body.get("action") == "published_replies":
+        return JsonResponse(save_published_replies(body.get("results", []), user))
+
     if isinstance(body, dict) and body.get("action") == "replies":
-        return _save_replies(body)
+        response = _save_replies(body)
+        sync_my_representation_replies(user)
+        return response
 
     rows = body.get("results", body if isinstance(body, list) else [])
     if not isinstance(rows, list):
@@ -212,6 +383,7 @@ def gem_representation_results(request):
             saved.append(result.bid_no)
             created += int(was_created)
             updated += int(not was_created)
+    sync_my_representation_replies(user)
     return JsonResponse({
         "saved": len(saved),
         "created": created,
