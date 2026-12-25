@@ -342,6 +342,7 @@ urlpatterns = [
     path("bunch-bids/approved-price-paper/", approved_bunch_price_paper),
     path("admin/dashboard/bunch/", admin_bunch_dashboard),
     path("admin/dashboard/<str:product>/person/<str:endpoint>/", product_dashboard.admin_person_dashboard),
+    path("admin/dashboard/<str:product>/bids/<int:bid_id>/revive/", product_dashboard.admin_revive_rejected_bid),
     path("admin/dashboard/<str:product>/bids/", product_dashboard.admin_dashboard_bids),
     path("admin/toner-bids/dashboard-years/", product_dashboard.admin_toner_dashboard_years),
     path("admin/toner-bids/monthly-performance/", product_dashboard.admin_toner_monthly_performance),

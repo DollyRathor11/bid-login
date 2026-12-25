@@ -33,6 +33,7 @@ export default function AllBidsApproval() {
   const [page, setPage] = useState(1);
   const [documentError, setDocumentError] = useState("");
   const [downloadingBid, setDownloadingBid] = useState(null);
+  const [revivingBid, setRevivingBid] = useState(null);
 
   const downloadBidDocument = async (bid, url) => {
     setDocumentError("");
@@ -73,6 +74,26 @@ export default function AllBidsApproval() {
       if (!openInNewTab()) setDocumentError("Unable to download the bid document. Please try again or check that the saved document is available.");
     } finally {
       setDownloadingBid(null);
+    }
+  };
+
+  const reviveBid = async (bid) => {
+    const key = `${bid.productKey}-${bid.id}`;
+    setRevivingBid(key);
+    setError("");
+    try {
+      const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+      const response = await fetch(`${API}/admin/dashboard/${bid.productKey}/bids/${bid.id}/revive/`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Unable to revive this bid.");
+      setBids(previous => previous.filter(item => `${item.productKey}-${item.id}` !== key));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setRevivingBid(null);
     }
   };
 
@@ -192,7 +213,7 @@ export default function AllBidsApproval() {
             <td className="max-w-48 break-words px-4 py-4">{bid.model_number || bid.model || bid.model_no || "—"}</td>
             <td className="whitespace-nowrap px-4 py-4">{dateLabel(bid.created_at)}</td>
             <td className="px-4 py-4"><span className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold ${(TABS.find(tab => tab.key === (bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status)) || activeTab).badge}`}>{(TABS.find(tab => tab.key === (bid.dashboard_status === "reAnalyze" ? "re-analyze" : bid.dashboard_status)) || activeTab).label}</span></td>
-            <td className="px-4 py-4">{bid.can_review === false ? <span className="text-xs text-slate-500">Awaiting analysis</span> : <button type="button" onClick={() => openBid(bid)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">View</button>}</td>
+            <td className="flex items-center gap-2 px-4 py-4">{bid.can_review === false ? <span className="text-xs text-slate-500">Awaiting analysis</span> : <><button type="button" onClick={() => openBid(bid)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700">View</button>{activeTab.key === "rejected" && <button type="button" disabled={revivingBid !== null} onClick={() => reviveBid(bid)} className="rounded-md bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">{revivingBid === `${bid.productKey}-${bid.id}` ? "Reviving..." : "Revive"}</button>}</>}</td>
           </tr>)}
         </tbody>
       </table>

@@ -5608,9 +5608,9 @@ def admin_review_desktop_bid(request, bid_id):
         if action not in ("approved", "re-analyze"):
             return JsonResponse({"error": "Invalid status."}, status=400)
 
-        if action in ("approved", "re-analyze"):
+        if action == "approved":
             from ..approval_prices import unpriced_main_component
-            price_error = unpriced_main_component("desktop", data, bid, validate_hdd=action != "approved")
+            price_error = unpriced_main_component("desktop", data, bid, validate_hdd=True)
             if price_error:
                 return JsonResponse(price_error, status=400)
         if action == "approved":

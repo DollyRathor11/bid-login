@@ -5,7 +5,7 @@ export default function useRequireBunchProductLink() {
   const review = state?.bunchReview;
 
   return () => {
-    if (!review || review.role === "admin") return true;
+    if (!review || review.role === "admin" || review.product !== "ups") return true;
     const field = document.getElementById("bunch-product-link");
     const productKey = `${review.product}-${review.id}`;
     if (field?.dataset.productKey === productKey && field.dataset.linkReady === "true") return true;

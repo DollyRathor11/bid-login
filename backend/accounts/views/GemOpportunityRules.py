@@ -22,6 +22,10 @@ ALLOWED_CATEGORY_PATTERNS = (
         r"^advanced\s+deskto(?:ps?)?$",
         re.IGNORECASE,
     )),
+    ("aio", "aio", re.compile(
+        r"^all\s+in\s+one\s+pc(?:\s*\(v2\))?$",
+        re.IGNORECASE,
+    )),
     ("aio_personal_computers", "aio", re.compile(
         r"^all\s+in\s+one\s+personal\s+computers$",
         re.IGNORECASE,

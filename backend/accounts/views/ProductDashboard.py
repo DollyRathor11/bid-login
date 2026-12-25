@@ -4,9 +4,10 @@ from django.http import JsonResponse
 from django.db.models import Q
 from django.utils import timezone
 from django.views.decorators.http import require_http_methods
+from django.views.decorators.csrf import csrf_exempt
 
 from ..bid_status import BID_REJECTED
-from ..models import DesktopBid, PrinterBid, WorkstationBid
+from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
 
 
 @require_http_methods(["GET"])
@@ -207,6 +208,43 @@ def admin_dashboard_bids(request, product):
             row["status"] = "bid_rejected" if dashboard_status(bid) == "rejected" else "re-analyze" if dashboard_status(bid) == "reAnalyze" else dashboard_status(bid)
         rows.append(row)
     return JsonResponse(rows, safe=False)
+
+
+@csrf_exempt
+@require_http_methods(["POST"])
+def admin_revive_rejected_bid(request, product, bid_id):
+    """Return one final-rejected bid to the admin's pending review queue."""
+    from .Gem import _require_role
+    _, error = _require_role(request, {"admin"})
+    if error:
+        return error
+    if product not in ("desktop", "aio", "workstation", "printer", "toner", "ups"):
+        return JsonResponse({"error": "Unknown product"}, status=404)
+
+    model = _model(product) if product != "ups" else UpsBid
+    bid = model.objects.filter(pk=bid_id).first()
+    if not bid:
+        return JsonResponse({"error": "Bid not found"}, status=404)
+
+    if product in ("desktop", "workstation", "printer"):
+        if getattr(bid, "review_status", "") != BID_REJECTED:
+            return JsonResponse({"error": "Only a rejected bid can be revived."}, status=409)
+        bid.review_status = "reviewed"
+        update_fields = ["review_status", "updated_at"]
+    else:
+        if getattr(bid, "status", "") != BID_REJECTED:
+            return JsonResponse({"error": "Only a rejected bid can be revived."}, status=409)
+        bid.status = "analyzed"
+        update_fields = ["status", "updated_at"]
+
+    bid.save(update_fields=update_fields)
+    return JsonResponse({
+        "success": True,
+        "bid_id": bid.id,
+        "product": product,
+        "status": "pending",
+        "message": "Bid revived and returned to pending review.",
+    })
 
 
 def _base_queryset(product, role, year=None, analyser=None):

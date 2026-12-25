@@ -122,6 +122,6 @@ export default function BunchReviewHeader() {
         </button>;
       })}
     </div>}
-    {activeItem && !isDocuments && <ProductLink key={`${activeItem.product}-${activeItem.id}`} item={activeItem} />}
+    {activeItem?.product === "ups" && !isDocuments && <ProductLink key={`${activeItem.product}-${activeItem.id}`} item={activeItem} />}
   </section>;
 }
