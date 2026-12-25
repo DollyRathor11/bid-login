@@ -15,6 +15,7 @@ import { componentPriceValue, findUnpricedComponent, priceInputValue } from "../
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import RejectBidDialog from "../../../components/Admin/RejectBidDialog";
+import ReviveBidButton from "../../../components/Admin/ReviveBidButton";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const TABS = [
@@ -600,20 +601,11 @@ export default function WorkstationBidApproval() {
   const handleAction = async (status, note = adminNote) => {
     if (searchPreview) return;
     setMsg("");
-    if (status === "approved" || status === "re-analyze") {
+    if (status === "approved") {
       const epbgError = epbgPriceError(form);
       if (epbgError) {
         setMsg(epbgError.message);
         focusInvalidField(epbgError.field);
-        return;
-      }
-    }
-    if (status === "re-analyze") {
-      const pairs = [...COMPONENT_PRICE_PAIRS, ...(form.hddreturnable === "Yes" ? [["hddreturnable", "hddreturnable_price"]] : [])];
-      const missingPrice = findUnpricedComponent(form, pairs);
-      if (missingPrice) {
-        setMsg("Please fill the missing component price before sending to Re-Analyze.");
-        focusInvalidField(missingPrice[1]);
         return;
       }
     }
@@ -806,6 +798,7 @@ export default function WorkstationBidApproval() {
                           className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-xs font-semibold transition-colors">
                           View
                         </button>
+                        {activeTab === "rejected" && <ReviveBidButton product="workstation" bidId={bid.id} onRevived={() => setBids((current) => current.filter((item) => item.id !== bid.id))} />}
                         {activeTab === "approved" && (
                           <button type="button" onClick={() => deleteBid(bid)} disabled={deletingId === bid.id}
                             title="Delete bid"

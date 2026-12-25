@@ -5,6 +5,7 @@ import { priceInputValue } from "../../../utils/price";
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import RejectBidDialog from "../../../components/Admin/RejectBidDialog";
+import ReviveBidButton from "../../../components/Admin/ReviveBidButton";
 
 const API_BASE = import.meta.env.VITE_API_URL || "";
 const TABS = [
@@ -435,6 +436,7 @@ export default function PrinterBidApproval() {
                 <td className="px-4 py-4 text-center">
                   <div className="flex items-center justify-center gap-2">
                     <button type="button" onClick={() => openModal(bid)} className="rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-blue-700">View</button>
+                    {activeTab === "rejected" && <ReviveBidButton product="printer" bidId={bid.id} onRevived={() => setBids((current) => current.filter((item) => item.id !== bid.id))} />}
                     {activeTab === "approved" && (
                       <button
                         type="button"

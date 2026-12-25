@@ -14,6 +14,7 @@ import { componentPriceValue, findUnpricedComponent, priceInputValue } from "../
 import { useGemBidLinks } from "../../../utils/gemBidLinks";
 import { GemBidNo } from "../../../utils/GemBidNo";
 import RejectBidDialog from "../../../components/Admin/RejectBidDialog";
+import ReviveBidButton from "../../../components/Admin/ReviveBidButton";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -673,20 +674,11 @@ export default function AioBidApproval() {
   const handleAction = async (action, note = adminNote) => {
     if (searchPreview) return;
     setMsg("");
-    if (action === "approved" || action === "re-analyze") {
+    if (action === "approved") {
       const epbgError = epbgPriceError(form);
       if (epbgError) {
         setMsg(epbgError.message);
         focusInvalidField(epbgError.field);
-        return;
-      }
-    }
-    if (action === "re-analyze") {
-      const pairs = [...COMPONENT_PRICE_PAIRS.filter(([name]) => !(name === "motherboard" && String(form.motherboard || "").startsWith("Integrated"))), ...(form.hddreturnable === "Yes" ? [["hddreturnable", "hddreturnable_price"]] : [])];
-      const missingPrice = findUnpricedComponent(form, pairs);
-      if (missingPrice) {
-        setMsg("Please fill the missing component price before sending to Re-Analyze.");
-        focusInvalidField(missingPrice[1]);
         return;
       }
     }
@@ -865,6 +857,7 @@ export default function AioBidApproval() {
                           className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md text-xs font-semibold transition-colors">
                           View
                         </button>
+                        {activeTab === "rejected" && <ReviveBidButton product="aio" bidId={bid.id} onRevived={() => setBids((current) => current.filter((item) => item.id !== bid.id))} />}
                         {activeTab === "approved" && (
                           <button type="button" onClick={() => handleDelete(bid)} disabled={deletingId === bid.id} title="Delete bid"
                             className="w-8 h-8 flex items-center justify-center rounded-md bg-red-50 text-red-600 hover:bg-red-100 disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
