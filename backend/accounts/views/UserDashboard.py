@@ -8,7 +8,7 @@ from django.views.decorators.http import require_GET
 from ..dashboard_metrics import PRODUCTS, dashboard_status
 from .BunchBids import bunch_dashboard_status, bunch_groups
 from .Gem import _require_role
-from .GemAssignments import user_visible_assignments
+from .GemAssignments import active_assignments
 from .ProductDashboard import _model
 
 
@@ -50,8 +50,9 @@ def user_dashboard(request):
             if day in daily:
                 daily[day]["total"] += 1
                 daily[day][label] += 1
-    # Match the user's current Bid To Be Participated list, not historical totals.
-    assignments = user_visible_assignments(user)
+    # Same rule as admin's Total Post-Bid Assignments (Active): assigned, End
+    # Date not passed, not participated and not yet sent to the analyser.
+    assignments = active_assignments(user)
     assigned_product = "bunch_bid" if product == "bunch" else product
     assigned = sum(1 for row in assignments if product == "all" or row.opportunity.product_type == assigned_product)
     return JsonResponse({"stats": stats, "assigned": assigned, "daily": list(daily.values())})
