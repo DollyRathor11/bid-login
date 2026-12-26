@@ -45,7 +45,8 @@ export default function AdminBidAssignments() {
     let active = true;
     const load = async () => {
       try {
-        const query = new URLSearchParams(); if (employee) query.set("employee", employee);
+        // Only the bids the Total Post-Bid Assignments (Active) card counts.
+        const query = new URLSearchParams({ active: "1" }); if (employee) query.set("employee", employee);
         const response = await fetch(`${API_BASE}/gem/bid-assignments/?${query}`, { headers: { Authorization: `Bearer ${sessionStorage.getItem("token") || localStorage.getItem("token") || ""}` } });
         const data = await response.json().catch(() => ({})); if (!response.ok) throw new Error(data.error || "Assignments could not be loaded.");
         if (active) { setRows(data.results || []); setEmployees(data.employees || []); setError(""); }
@@ -54,7 +55,7 @@ export default function AdminBidAssignments() {
     load(); const timer = setInterval(() => document.visibilityState === "visible" && load(), 30000); return () => { active = false; clearInterval(timer); };
   }, [employee]);
   return <div className="bg-white">
-    <div className="border-b border-gray-200 p-5"><h2 className="text-lg font-bold text-slate-900">Bid Assignment Tracking</h2><p className="mt-1 text-xs text-slate-500">See which bid is assigned to which user and its current progress.</p>
+    <div className="border-b border-gray-200 p-5"><h2 className="text-lg font-bold text-slate-900">Total Post-Bid Assignments (Active)</h2><p className="mt-1 text-xs text-slate-500">Bids assigned to a user whose End Date has not passed and which the user has not yet participated in or sent to the analyser.</p>
       <div className="mt-4 flex gap-3"><select value={employee} onChange={(e) => setEmployee(e.target.value)} className="rounded border border-slate-300 px-3 py-2 text-sm"><option value="">All Users</option>{employees.map((u) => <option key={u.id} value={u.id}>{u.username} - {u.email} ({u.active_count} active)</option>)}</select>
       {selectedIds.length > 0 && <button type="button" onClick={removeSelected} disabled={deletingId === "bulk"} className="inline-flex min-h-9 items-center gap-2 rounded bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"><FaTrash aria-hidden="true" /> Delete Selected ({selectedIds.length})</button>}
       </div>
