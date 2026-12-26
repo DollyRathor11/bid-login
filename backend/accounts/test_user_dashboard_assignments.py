@@ -74,3 +74,25 @@ class UserDashboardAssignmentTests(SimpleTestCase):
         from .views import GemAssignments
 
         self.assertEqual(GemAssignments.WITH_USER_STATUSES, {"draft", "configured", "submitted"})
+
+    def test_active_assignments_page_lists_only_the_cards_bids(self):
+        """GET gem/bid-assignments/?active=1 (the page the Active card opens)
+        keeps only active_assignments, and counts each user's active bids."""
+        from unittest.mock import MagicMock
+        from .views import GemAssignments
+
+        queryset = MagicMock()
+        queryset.filter.return_value = queryset
+        queryset.__getitem__.return_value = []
+        active = [SimpleNamespace(pk=5, assigned_to_id=17, hidden_for_admin=False),
+                  SimpleNamespace(pk=6, assigned_to_id=17, hidden_for_admin=True)]
+        users = MagicMock()
+        users.order_by.return_value.values.return_value = [{"id": 17, "username": "u", "email": "u@x"}]
+        with patch.object(GemAssignments, "_require_role", return_value=(SimpleNamespace(role="admin"), None)), \
+                patch.object(GemAssignments, "active_assignments", return_value=active), \
+                patch.object(GemAssignments.GemBidAssignment.objects, "select_related", return_value=queryset), \
+                patch.object(GemAssignments.User.objects, "filter", return_value=users), \
+                patch.object(GemAssignments, "with_representation", side_effect=lambda rows: rows):
+            data = json.loads(GemAssignments.gem_bid_assignments(RequestFactory().get("/", {"active": "1"})).content)
+        queryset.filter.assert_any_call(pk__in=[5, 6])
+        self.assertEqual(data["employees"][0]["active_count"], 1)

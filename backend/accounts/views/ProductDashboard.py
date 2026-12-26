@@ -29,8 +29,13 @@ def admin_post_bid_summary(request):
     if product not in ("all", "bunch_bid", *PRODUCTS):
         return JsonResponse({"error": "Unknown product"}, status=400)
     # Active: assigned, End Date not passed, not participated and not yet
-    # sent to the analyser (see active_assignments).
-    assignments = [row for row in active_assignments() if product == "all" or row.opportunity.product_type == product]
+    # sent to the analyser (see active_assignments). A bid admin removed from
+    # the admin dashboard is left out, as on the page this card opens.
+    assignments = [
+        row for row in active_assignments()
+        if not getattr(row, "hidden_for_admin", False)
+        and (product == "all" or row.opportunity.product_type == product)
+    ]
     counts = Counter(row.assigned_to.username for row in assignments)
     # Missed: assigned, End Date passed, never participated or approved.
     missed = [row for row in missed_assignments() if product == "all" or row.opportunity.product_type == product]

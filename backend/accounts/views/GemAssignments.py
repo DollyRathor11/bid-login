@@ -604,11 +604,19 @@ def gem_bid_assignments(request):
         employee_id = request.GET.get("employee", "").strip()
         if employee_id.isdigit() and user.role in ("admin", "management"):
             assignments = assignments.filter(assigned_to_id=int(employee_id))
+        # ?active=1 (the Total Post-Bid Assignments (Active) page): only the
+        # bids that card counts, see active_assignments.
+        active_only = request.GET.get("active") == "1" and user.role in ("admin", "management")
+        active_rows = active_assignments() if active_only else []
+        if active_only:
+            assignments = assignments.filter(pk__in=[row.pk for row in active_rows])
 
         employees = []
         if user.role in ("admin", "management"):
             employees = list(User.objects.filter(role="user").order_by("username", "id").values("id", "username", "email"))
             employee_counts = Counter(
+                row.assigned_to_id for row in active_rows if not row.hidden_for_admin
+            ) if active_only else Counter(
                 GemBidAssignment.objects.exclude(status__in=FINAL_STATUSES)
                 .values_list("assigned_to_id", flat=True)
             )
