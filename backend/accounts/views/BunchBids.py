@@ -218,6 +218,15 @@ def bunch_dashboard_summary(request, actor, year, include_individual=False):
     }
 
 
+def admin_groups_for_user(request, username):
+    """The bids admin's "All" view shows for one selected user: every bid of
+    theirs that reached admin, a bunch counted once."""
+    from types import SimpleNamespace
+
+    view = SimpleNamespace(GET={"user": username}, build_absolute_uri=request.build_absolute_uri)
+    return bunch_groups(view, SimpleNamespace(role="admin", username=""), dashboard=True, include_individual=True)
+
+
 @require_GET
 def admin_bunch_dashboard(request):
     actor, error = _require_role(request, {"admin"})

@@ -288,10 +288,13 @@ def _sent_to_analyser_bid_nos(bid_nos):
 
 
 def active_assignments(user=None):
-    """Total Post-Bid Assignments (Active): bids assigned to a user whose End
-    Date has not passed and which the user has neither participated in nor
-    sent to the analyser yet."""
-    rows = [row for row in user_visible_assignments(user) if row.status != "participated"]
+    """Total Post-Bid Assignments (Active), the user's Bids Assigned to User
+    card and their Bid To Be Participated list: bids assigned to a user whose
+    End Date has not passed, which the user has neither participated in nor
+    sent to the analyser, and which are not waiting on a representation (those
+    are on the Representation page)."""
+    rows = [row for row in user_visible_assignments(user)
+            if row.status != "participated" and not representation_pending(row)]
     sent = _sent_to_analyser_bid_nos(row.opportunity.bid_no for row in rows)
     return [row for row in rows if str(row.opportunity.bid_no or "").strip().upper() not in sent]
 
@@ -328,6 +331,25 @@ def _category(value):
     if found:
         return found[0]
     return "entry_mid_desktop" if "desktop computer" in item else "other"
+
+
+def matches_product(product_type, product_name, wanted):
+    """Whether a bid belongs to a dashboard product choice: "all", "bunch_bid"
+    (a bid holding several products, told by its item list, since a bunch is
+    saved under its main product type) or one product type."""
+    if wanted in ("", "all"):
+        return True
+    if wanted == "bunch_bid":
+        return _category(product_name) == "bunch_bid"
+    return product_type == wanted
+
+
+def assignment_matches_product(row, wanted):
+    if wanted in ("", "all"):
+        return True
+    if wanted != "bunch_bid":
+        return row.opportunity.product_type == wanted
+    return matches_product(row.opportunity.product_type, row.opportunity.product_name, wanted)
 
 
 def _assignment_data(row):
@@ -578,8 +600,10 @@ def gem_bid_assignments(request):
             # (?representation=1) until a reply comes or admin sends it back.
             want_pending = request.GET.get("representation") == "1"
             sync_my_representation_replies(user)
-            rows = [row for row in user_visible_assignments(user)
-                    if representation_pending(row) == want_pending]
+            # Bid To Be Participated lists exactly what the Bids Assigned to
+            # User card counts (active_assignments).
+            rows = ([row for row in user_visible_assignments(user) if representation_pending(row)]
+                    if want_pending else active_assignments(user))
             results = with_representation([_assignment_data(row) for row in rows])
             if not want_pending:
                 # Bid To Be Participated: where each bid's pricing stands.
@@ -938,6 +962,8 @@ def admin_representation_bids(request):
     # One product, or several comma-separated (Printer: printer,a3_mfp).
     products = ["bunch_bid" if item == "bunch" else item
                 for item in (part.strip() for part in request.GET.get("product", "all").split(",")) if item]
+    data_rows = representation_pending_for_admin(representation_rows(queryset))
     if products and "all" not in products:
-        queryset = queryset.filter(opportunity__product_type__in=products)
-    return _representation_response(representation_pending_for_admin(representation_rows(queryset)))
+        data_rows = [row for row in data_rows
+                     if any(matches_product(row["product_type"], row["item"], product) for product in products)]
+    return _representation_response(data_rows)

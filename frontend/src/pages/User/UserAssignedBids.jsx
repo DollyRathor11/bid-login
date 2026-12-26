@@ -30,7 +30,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [params] = useSearchParams();
   const bunchOnly = params.get("product") === "bunch";
   const [search, setSearch] = useState("");
-  const listRows = bunchOnly ? rows.filter(row => row.product_type === "bunch_bid") : rows;
+  const listRows = bunchOnly ? rows.filter(row => row.category === "bunch_bid") : rows;
   // Filter by the Status column: Filed / Not Filed on the Representation
   // page, Awaiting Admin Approval or not on Bid To Be Participated.
   const [statusFilter, setStatusFilter] = useState("all");
