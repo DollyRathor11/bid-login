@@ -14,7 +14,7 @@ from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
 def admin_post_bid_summary(request):
     from ..dashboard_metrics import PRODUCTS
     from .GemAssignments import (
-        missed_assignments, representation_pending_for_admin, representation_rows, user_visible_assignments,
+        active_assignments, missed_assignments, representation_pending_for_admin, representation_rows,
     )
     from .Gem import _require_role
     from ..models import GemBidAssignment, User
@@ -28,14 +28,15 @@ def admin_post_bid_summary(request):
         product = "bunch_bid"
     if product not in ("all", "bunch_bid", *PRODUCTS):
         return JsonResponse({"error": "Unknown product"}, status=400)
-    assignments = [row for row in user_visible_assignments() if product == "all" or row.opportunity.product_type == product]
+    # Active: assigned, End Date not passed, not participated and not yet
+    # sent to the analyser (see active_assignments).
+    assignments = [row for row in active_assignments() if product == "all" or row.opportunity.product_type == product]
     counts = Counter(row.assigned_to.username for row in assignments)
     # Missed: assigned, End Date passed, never participated or approved.
     missed = [row for row in missed_assignments() if product == "all" or row.opportunity.product_type == product]
     missed_counts = Counter(row.assigned_to.username for row in missed)
     return JsonResponse({
         "management_count": User.objects.filter(role="management").count(),
-        # Active: assigned bids still open (assigned_total stays the active count).
         "assigned_total": len(assignments),
         "assigned_by_user": dict(counts),
         "missed_total": len(missed),

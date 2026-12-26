@@ -12,12 +12,13 @@ class UserDashboardAssignmentTests(SimpleTestCase):
     def test_admin_selected_user_counts_match_user_dashboard(self):
         user = SimpleNamespace(id=17, username="selected", role="user")
         other = SimpleNamespace(id=18, username="other", role="user")
-        rows = [SimpleNamespace(assigned_to=actor, opportunity=SimpleNamespace(product_type=product))
-                for actor, product in ((user, "desktop"), (user, "printer"), (other, "desktop"))]
+        rows = [SimpleNamespace(assigned_to=actor, status=status, opportunity=SimpleNamespace(product_type=product))
+                for actor, product, status in ((user, "desktop", "assigned"), (user, "printer", "in_progress"),
+                                               (other, "desktop", "assigned"))]
         model = Mock()
         model._meta.fields = []
         model.objects.filter.return_value.exclude.return_value.iterator.return_value = iter(())
-        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.user_visible_assignments", return_value=rows[:2]), patch("accounts.views.Gem._require_role", return_value=(SimpleNamespace(role="admin"), None)), patch("accounts.views.GemAssignments.user_visible_assignments", return_value=rows), patch("accounts.models.User.objects.filter") as managers:
+        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.active_assignments", return_value=rows[:2]), patch("accounts.views.Gem._require_role", return_value=(SimpleNamespace(role="admin"), None)), patch("accounts.views.GemAssignments.active_assignments", return_value=rows), patch("accounts.views.GemAssignments.missed_assignments", return_value=[]), patch("accounts.views.GemAssignments.representation_rows", return_value=[]), patch("accounts.views.GemAssignments.representation_pending_for_admin", return_value=[]), patch("accounts.models.GemBidAssignment.objects.filter"), patch("accounts.models.User.objects.filter") as managers:
             managers.return_value.count.return_value = 1
             for product in ("all", "desktop", "printer", "workstation", "aio", "toner"):
                 request = RequestFactory().get("/", {"product": product})
@@ -33,7 +34,7 @@ class UserDashboardAssignmentTests(SimpleTestCase):
         model = Mock()
         model._meta.fields = []
         model.objects.filter.return_value.exclude.return_value.iterator.return_value = iter(())
-        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.user_visible_assignments", return_value=visible) as get_visible:
+        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.active_assignments", return_value=visible) as get_visible:
             for product, expected in (("all", 4), ("desktop", 2), ("printer", 1), ("aio", 1), ("toner", 0), ("workstation", 0)):
                 with self.subTest(product=product):
                     response = user_dashboard(RequestFactory().get("/", {"product": product, "user_id": "999"}))
@@ -47,7 +48,29 @@ class UserDashboardAssignmentTests(SimpleTestCase):
         model._meta.fields = []
         model.objects.filter.return_value.exclude.return_value.iterator.return_value = iter(())
         assignment = SimpleNamespace(opportunity=SimpleNamespace(product_type="desktop"))
-        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.user_visible_assignments", side_effect=[[assignment], []]):
+        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), patch("accounts.views.UserDashboard._model", return_value=model), patch("accounts.views.UserDashboard.active_assignments", side_effect=[[assignment], []]):
             request = RequestFactory().get("/", {"product": "desktop"})
             self.assertEqual(json.loads(user_dashboard(request).content)["assigned"], 1)
             self.assertEqual(json.loads(user_dashboard(request).content)["assigned"], 0)
+
+    def test_active_leaves_out_participated_and_sent_to_analyser_bids(self):
+        """Active = assigned, End Date not passed (user_visible_assignments),
+        not participated, and not yet sent to the analyser."""
+        from .views import GemAssignments
+
+        def row(bid_no, status="assigned"):
+            return SimpleNamespace(status=status, opportunity=SimpleNamespace(bid_no=bid_no))
+
+        rows = [row("GEM/2026/B/1"), row("GEM/2026/B/2", "in_progress"), row("GEM/2026/B/3", "participated"),
+                row(" gem/2026/b/4 ")]
+        with patch.object(GemAssignments, "user_visible_assignments", return_value=rows) as visible, \
+                patch.object(GemAssignments, "_sent_to_analyser_bid_nos", return_value={"GEM/2026/B/4"}) as sent:
+            active = GemAssignments.active_assignments("someone")
+        visible.assert_called_once_with("someone")
+        self.assertEqual(set(sent.call_args.args[0]), {"GEM/2026/B/1", "GEM/2026/B/2", " gem/2026/b/4 "})
+        self.assertEqual([item.opportunity.bid_no for item in active], ["GEM/2026/B/1", "GEM/2026/B/2"])
+
+    def test_a_product_bid_still_with_the_user_is_not_sent_to_analyser(self):
+        from .views import GemAssignments
+
+        self.assertEqual(GemAssignments.WITH_USER_STATUSES, {"draft", "configured", "submitted"})

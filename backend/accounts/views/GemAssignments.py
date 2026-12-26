@@ -263,6 +263,39 @@ def user_visible_assignments(user=None):
     return _undecided_rows(rows)
 
 
+# A product bid in one of these states is still with the user; any later
+# state means the user sent it to the analyser.
+WITH_USER_STATUSES = {"draft", "configured", "submitted"}
+
+
+def _sent_to_analyser_bid_nos(bid_nos):
+    """Of these bid numbers, the ones whose pricing the user already sent to
+    the analyser in any product, upper-cased and stripped."""
+    from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return set()
+    ensure_aio_table()
+    ensure_toner_table()
+    sent = set()
+    for model in (DesktopBid, WorkstationBid, PrinterBid, AioBid, TonerBid, UpsBid):
+        rows = _matching_bid_nos(model.objects.exclude(status__in=WITH_USER_STATUSES), wanted)
+        sent.update(str(bid_no).strip().upper() for bid_no in rows.values_list("bid_no", flat=True))
+    return sent
+
+
+def active_assignments(user=None):
+    """Total Post-Bid Assignments (Active): bids assigned to a user whose End
+    Date has not passed and which the user has neither participated in nor
+    sent to the analyser yet."""
+    rows = [row for row in user_visible_assignments(user) if row.status != "participated"]
+    sent = _sent_to_analyser_bid_nos(row.opportunity.bid_no for row in rows)
+    return [row for row in rows if str(row.opportunity.bid_no or "").strip().upper() not in sent]
+
+
 # Bids Missed counts only bids whose End Date falls on or after this
 # moment (15 Dec 2026, 4:00 PM IST); older ones are not counted.
 MISSED_FROM = datetime(2026, 12, 15, 16, 0, tzinfo=dt_timezone(timedelta(hours=5, minutes=30)))
