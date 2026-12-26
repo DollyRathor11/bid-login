@@ -162,7 +162,7 @@ class Command(BaseCommand):
                 self.compare(f"admin {product}{who} {card_key}", stats.get(card_key), listed)
 
     def admin_post_bid_cards(self, users):
-        for product in ("all", *PRODUCTS):
+        for product in ("all", *PRODUCTS, "bunch"):
             summary, problem = self.get("admin/dashboard/post-bid-summary/", {"product": product})
             if problem:
                 self.error(f"admin post-bid summary {product}", problem)
@@ -241,6 +241,13 @@ class Command(BaseCommand):
                     own.get("assigned"), (summary.get("assigned_by_user") or {}).get(person.username, 0),
                 )
 
+        own, problem = self.get("user/dashboard/", {"product": "bunch"}, token=token)
+        summary, summary_problem = self.get("admin/dashboard/post-bid-summary/", {"product": "bunch"})
+        if not (problem or summary_problem):
+            self.compare(
+                f"user {person.username} bunch Bids Assigned: own vs admin Active",
+                own.get("assigned"), (summary.get("assigned_by_user") or {}).get(person.username, 0),
+            )
         # The card "Bids Assigned to User" opens Bid To Be Participated.
         own, problem = self.get("user/dashboard/", {"product": "all"}, token=token)
         listed, list_problem = self.get("gem/bid-assignments/", token=token)

@@ -14,7 +14,8 @@ from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
 def admin_post_bid_summary(request):
     from ..dashboard_metrics import PRODUCTS
     from .GemAssignments import (
-        active_assignments, missed_assignments, representation_pending_for_admin, representation_rows,
+        active_assignments, assignment_matches_product, matches_product, missed_assignments,
+        representation_pending_for_admin, representation_rows,
     )
     from .Gem import _require_role
     from ..models import GemBidAssignment, User
@@ -34,11 +35,11 @@ def admin_post_bid_summary(request):
     assignments = [
         row for row in active_assignments()
         if not getattr(row, "hidden_for_admin", False)
-        and (product == "all" or row.opportunity.product_type == product)
+        and assignment_matches_product(row, product)
     ]
     counts = Counter(row.assigned_to.username for row in assignments)
     # Missed: assigned, End Date passed, never participated or approved.
-    missed = [row for row in missed_assignments() if product == "all" or row.opportunity.product_type == product]
+    missed = [row for row in missed_assignments() if assignment_matches_product(row, product)]
     missed_counts = Counter(row.assigned_to.username for row in missed)
     return JsonResponse({
         "management_count": User.objects.filter(role="management").count(),
@@ -48,10 +49,9 @@ def admin_post_bid_summary(request):
         "missed_by_user": dict(missed_counts),
         # Marked "For Representation" and still waiting on a reply.
         "representation_by_user": dict(Counter(
-            row["assigned_to"]["username"] for row in representation_pending_for_admin(representation_rows(
-                GemBidAssignment.objects.filter(hidden_for_admin=False)
-                .filter(**({} if product == "all" else {"opportunity__product_type": product}))
-            ))
+            row["assigned_to"]["username"]
+            for row in representation_pending_for_admin(representation_rows(GemBidAssignment.objects.filter(hidden_for_admin=False)))
+            if matches_product(row["product_type"], row["item"], product)
         )),
     })
 
@@ -61,7 +61,7 @@ def admin_missed_bids(request):
     """The Bids Missed list: assigned bids whose End Date passed without
     being participated or approved, latest End Date first."""
     from ..dashboard_metrics import PRODUCTS
-    from .GemAssignments import _assignment_data, missed_assignments
+    from .GemAssignments import _assignment_data, assignment_matches_product, missed_assignments
     from .Gem import _require_role
 
     _, error = _require_role(request, {"admin"})
@@ -75,7 +75,7 @@ def admin_missed_bids(request):
     username = request.GET.get("user", "").strip()
     rows = [
         row for row in missed_assignments()
-        if (product == "all" or row.opportunity.product_type == product)
+        if assignment_matches_product(row, product)
         and (not username or row.assigned_to.username == username)
     ]
     rows.sort(key=lambda row: row.opportunity.end_date, reverse=True)
@@ -155,7 +155,13 @@ def _admin_dashboard_queryset(request, product, year=None):
         # A selected user is a creator view, independent of the analyser.
         if username:
             return _filter_user(queryset, username)
-        return queryset.filter(analyser_username=analyser)
+        queryset = queryset.filter(analyser_username=analyser)
+        if product == "desktop":
+            # As on the analyser's own dashboard, which leaves out a bid number
+            # holding several desktop rows (a bunch, counted under Bunch).
+            from ..bunch_membership import exclude_repeated_desktop_bids
+            queryset = exclude_repeated_desktop_bids(queryset)
+        return queryset
     return _base_queryset(product, "admin", year=year)
 
 
