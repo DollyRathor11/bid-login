@@ -14,6 +14,15 @@ def analyser_dashboard(request):
     actor, error = _require_role(request, {"analyser"})
     if error:
         return error
+    if request.GET.get("top") == "1":
+        # The product this analyser has the most bids in: the dashboard opens
+        # on it. Counted as the cards count; a tie or no bids keeps Desktop.
+        counts = {}
+        for key in PRODUCTS:
+            bids = analyser_dashboard_bids(_model(key), actor)
+            counts[key] = (exclude_repeated_desktop_bids(bids) if key == "desktop" else bids).count()
+        top = max(PRODUCTS, key=lambda key: counts[key])
+        return JsonResponse({"product": top if counts[top] else "desktop", "counts": counts})
     product = request.GET.get("product", "desktop")
     if product not in PRODUCTS and product != "bunch":
         return JsonResponse({"error": "Unknown product"}, status=400)

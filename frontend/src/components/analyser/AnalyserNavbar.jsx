@@ -63,6 +63,21 @@ const StatCard = ({ label, value, Icon, gradient, loading, onClick }) => (
 const AnalyserHome = () => {
   const navigate = useNavigate();
   const [selectedProduct, setSelectedProduct] = useState(PRODUCTS[0]);
+  // The dashboard opens on the product this analyser has the most bids in.
+  const [productReady, setProductReady] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+    fetch(`${API_BASE}/analyser/dashboard/?top=1`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        const top = PRODUCTS.find((item) => item.key === data?.product);
+        if (top) setSelectedProduct(top);
+      })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setProductReady(true); });
+    return () => controller.abort();
+  }, []);
   const openDashboardBids = (status) => navigate(selectedProduct.key === "bunch"
     ? `/analyser-dashboard/bunch?dashboard=1&status=${status}`
     : `/analyser-dashboard?cardStatus=${status}&product=${selectedProduct.key}`);
@@ -106,12 +121,13 @@ const AnalyserHome = () => {
         if (!controller.signal.aborted && requestId === latestRequest) setLoading(false);
       }
     };
+    if (!productReady) return () => controller.abort();
     const refresh = () => { if (document.visibilityState === "visible") load(); };
     load();
     const timer = setInterval(refresh, 15000);
     window.addEventListener("focus", refresh);
     return () => { controller.abort(); clearInterval(timer); window.removeEventListener("focus", refresh); };
-  }, [selectedProduct.key, selectedYear]);
+  }, [selectedProduct.key, selectedYear, productReady]);
   const pieData = [
     { name: "Approved", value: stats.reviewed, fill: STATUS_COLORS.approved },
     { name: "Pending", value: stats.pending, fill: STATUS_COLORS.pending },

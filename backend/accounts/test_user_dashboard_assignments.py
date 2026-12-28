@@ -178,3 +178,36 @@ class UserDashboardAssignmentTests(SimpleTestCase):
         self.assertTrue(matches_product(*bunch, "desktop"))
         self.assertFalse(matches_product(*single, "aio"))
         self.assertTrue(matches_product(*single, "all"))
+
+
+class DashboardOpensOnBusiestProductTests(SimpleTestCase):
+    def test_analyser_opens_on_the_product_with_most_bids(self):
+        from .views import AnalyserDashboard
+
+        counts = {"desktop": 0, "aio": 2, "workstation": 1, "printer": 113, "toner": 0}
+
+        def bids(model, actor):
+            queryset = Mock()
+            queryset.count.return_value = counts[model]
+            return queryset
+
+        def top(value_counts):
+            counts.update(value_counts)
+            with patch.object(AnalyserDashboard, "_require_role", return_value=(SimpleNamespace(role="analyser", username="a"), None)), \
+                    patch.object(AnalyserDashboard, "_model", side_effect=lambda key: key), \
+                    patch.object(AnalyserDashboard, "analyser_dashboard_bids", side_effect=bids), \
+                    patch.object(AnalyserDashboard, "exclude_repeated_desktop_bids", side_effect=lambda q: q):
+                response = AnalyserDashboard.analyser_dashboard(RequestFactory().get("/", {"top": "1"}))
+            return json.loads(response.content)["product"]
+
+        self.assertEqual(top({}), "printer")
+        self.assertEqual(top({"printer": 0, "aio": 0, "workstation": 0}), "desktop")
+
+    def test_user_opens_on_the_product_with_most_bids(self):
+        counts = {"desktop": 3, "aio": 0, "workstation": 9, "printer": 1, "toner": 0}
+        user = SimpleNamespace(id=1, username="u", role="user")
+        with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), \
+                patch("accounts.views.UserDashboard._user_bid_activity",
+                      side_effect=lambda request, u, key: iter([None] * counts[key])):
+            response = user_dashboard(RequestFactory().get("/", {"top": "1"}))
+        self.assertEqual(json.loads(response.content)["product"], "workstation")
