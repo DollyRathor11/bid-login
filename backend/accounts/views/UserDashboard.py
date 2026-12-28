@@ -62,6 +62,13 @@ def user_dashboard(request):
     user, error = _require_role(request, {"user"})
     if error:
         return error
+    if request.GET.get("top") == "1":
+        # The product this user has the most bids in: the dashboard opens on
+        # it. Counted as the cards count; a tie keeps the earlier product, no
+        # bids keeps "All Bids".
+        counts = {key: sum(1 for _ in _user_bid_activity(request, user, key)) for key in PRODUCTS}
+        top = max(PRODUCTS, key=lambda key: counts[key])
+        return JsonResponse({"product": top if counts[top] else "all", "counts": counts})
     product = request.GET.get("product", "all")
     if product not in ("all", "bunch", *PRODUCTS):
         return JsonResponse({"error": "Unknown product"}, status=400)

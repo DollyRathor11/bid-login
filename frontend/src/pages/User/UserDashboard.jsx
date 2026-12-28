@@ -11,6 +11,18 @@ const PRODUCTS = [["all", "All Bids"], ["desktop", "Desktop"], ["aio", "AIO"], [
 
 export default function UserDashboard() {
   const [product, setProduct] = useState("all");
+  // The dashboard opens on the product this user has the most bids in.
+  const [productReady, setProductReady] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
+    fetch(`${API}/user/dashboard/?top=1`, { headers: { Authorization: `Bearer ${token}` }, signal: controller.signal })
+      .then((response) => response.ok ? response.json() : null)
+      .then((result) => { if (PRODUCTS.some(([key]) => key === result?.product)) setProduct(result.product); })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setProductReady(true); });
+    return () => controller.abort();
+  }, []);
   const activity = useDailyActivity(product);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -19,6 +31,7 @@ export default function UserDashboard() {
 
   useEffect(() => {
     const controller = new AbortController();
+    if (!productReady) return () => controller.abort();
     const load = async () => {
       setLoading(true);
       try {
@@ -38,7 +51,7 @@ export default function UserDashboard() {
     load();
     const interval = setInterval(() => { if (document.visibilityState === "visible") load(); }, 60000);
     return () => { controller.abort(); clearInterval(interval); };
-  }, [product]);
+  }, [product, productReady]);
 
   const stats = data?.stats;
   // Each count card opens the list of the bids it counts.

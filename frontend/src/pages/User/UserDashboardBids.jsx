@@ -55,7 +55,7 @@ export default function UserDashboardBids() {
         <h2 className="text-lg font-bold text-slate-800">{PRODUCT_LABELS[product] || product} · {CARD_LABELS[status] || status}</h2>
         <div className="flex items-center gap-3">
           <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
-          <span className="text-sm text-slate-500">{loading ? "Loading..." : `${visible.length} bids`}</span>
+          {loading && <span className="text-sm text-slate-500">Loading...</span>}
         </div>
       </div>
       {error && <p role="alert" className="px-5 pb-4 text-sm text-red-600">{error}</p>}
