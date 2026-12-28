@@ -328,7 +328,9 @@ def _product_key(item):
     return gem_product_id(item.get("url")) or _clean_text(item.get("model_no")).upper()
 
 
-AIO_CATEGORY = re.compile(r"^all in one pc", re.IGNORECASE)
+# GeM has two AIO categories: "All in One PC (V2)" and the newer
+# "All in One Personal Computers" (different labels, same directory tab).
+AIO_CATEGORY = re.compile(r"^all in one (pc|personal computer)", re.IGNORECASE)
 # GeM's Certification section is not kept in the directory.
 AIO_CERTIFICATION_FIELDS = {
     "BIS CRS Compliance",
@@ -346,6 +348,14 @@ def _aio_screen_size(value):
     # matcher already uses for aio_specs.xlsx (inches, range spelled out).
     inches = re.search(r"\(([^)]*)\)", value or "")
     nums = re.findall(r"\d+(?:\.\d+)?", inches.group(1) if inches else value or "")
+    if len(nums) >= 2:
+        return f"{nums[0]} to {nums[1]} inch"
+    return f"{nums[0]} inch" if nums else _clean_text(value)
+
+
+def _aio_screen_size_cm(value):
+    # Newer category: "58.1 to 63" in cm -> "22.87 to 24.8 inch".
+    nums = [f"{float(n) / 2.54:.2f}".rstrip("0").rstrip(".") for n in re.findall(r"\d+(?:\.\d+)?", value or "")]
     if len(nums) >= 2:
         return f"{nums[0]} to {nums[1]} inch"
     return f"{nums[0]} inch" if nums else _clean_text(value)
@@ -370,20 +380,28 @@ def _aio_directory_fields(pairs):
     raw, get = _gem_specs(pairs, skip=AIO_CERTIFICATION_FIELDS)
     # The matcher deletes hyphens, so "i5-12400" must become "i5 12400".
     processor = re.sub(r"(?<=[A-Za-z0-9])-(?=\d)", " ", get("Processor Number"))
-    ram_size, ram_type = get("RAM Size (GB)"), get("Type of RAM")
+    # Each get() lists the "All in One PC (V2)" label, then the
+    # "All in One Personal Computers" one.
+    ram_size = get("RAM Size (GB)", "Installed System Memory (RAM) (GB)")
+    ram_type = get("Type of RAM", "System Memory (RAM) Technology")
     ram = " ".join(x for x in [f"{ram_size}GB" if ram_size else "", ram_type] if x)
-    capacity, storage_type = get("Storage Capacity (in GB)"), get("Type of Storage Installed with the System")
+    capacity = get("Storage Capacity (in GB)", "Primary Solid State Storage Capacity (GB)", "Primary Hard Disk Drive Storage Capacity (GB)")
+    storage_type = get("Type of Storage Installed with the System", "Primary Storage Type")
     storage = " ".join(x for x in [f"{capacity} GB" if capacity else "", storage_type] if x)
-    os_value = get("Operating System (Factory Preloaded with Certification)", "Operating System")
+    os_value = get("Operating System (Factory Preloaded with Certification)", "Operating System", "Factory Preloaded Operating System")
+    inches = get("Display Size - Diagonal (in Inches)")
+    screen = _aio_screen_size(inches) if inches else _aio_screen_size_cm(get("Integrated Display Diagonal Screen Size (cm)"))
+    wireless = get("Type of In-built Wireless Connectivity") or " + ".join(
+        x for x in [get("Wireless LAN Standard"), get("Bluetooth Version")] if x)
     specs = {
         **raw,
         "Computer Type": "All in One PC",
         "Processor Number": processor, "RAM": ram, "Storage": storage,
         "Operating System": os_value,
-        "Screen Size": _aio_screen_size(get("Display Size - Diagonal (in Inches)")),
-        "WiFi Bluetooth": get("Type of In-built Wireless Connectivity"),
-        "Keyboard Mouse": get("Keyboard Connectivity", "Mouse Connectivity"),
-        "Motherboard Ports": get("Number of Ports"),
+        "Screen Size": screen,
+        "WiFi Bluetooth": wireless,
+        "Keyboard Mouse": get("Keyboard Connectivity", "Mouse Connectivity", "Keyboard and Mouse Connectivity"),
+        "Motherboard Ports": get("Number of Ports", "Other I/O Ports (Minimum Number Provided)"),
     }
     summary = {"processor": processor, "ram": ram, "storage": storage, "os": os_value}
     return specs, summary
