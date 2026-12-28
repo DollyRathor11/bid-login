@@ -74,6 +74,7 @@ import AdminBidAssignments from "./pages/Admin/AdminBidAssignments";
 import ComponentRates from "./pages/Admin/ComponentRates.jsx";
 import AddComponent from "./pages/Admin/AddComponent.jsx";
 import UserAssignedBids from "./pages/User/UserAssignedBids.jsx";
+import UserDashboardBids from "./pages/User/UserDashboardBids.jsx";
 import RepresentationBids from "./pages/Admin/RepresentationBids";
 import RepresentationCancelledBids from "./pages/Admin/RepresentationCancelledBids";
 
@@ -110,6 +111,7 @@ function App() {
         <Route path="/user" element={<UserNavbar />}>
           <Route index element={<UserDashboard />} />
           <Route path="dashboard" element={<UserDashboard />} />
+          <Route path="dashboard-bids" element={<UserDashboardBids />} />
           <Route path="bid-to-be-participated" element={<UserAssignedBids key="participate" />} />
           <Route path="representation" element={<UserAssignedBids key="representation" mode="representation" />} />
         </Route>
