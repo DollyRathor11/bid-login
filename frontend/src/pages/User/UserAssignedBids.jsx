@@ -32,14 +32,15 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [search, setSearch] = useState("");
   const listRows = bunchOnly ? rows.filter(row => row.category === "bunch_bid") : rows;
   // Filter by the Status column: Filed / Not Filed on the Representation
-  // page, Awaiting Admin Approval or not on Bid To Be Participated.
+  // page; Bid For Participate and the representation states on Bid To Be
+  // Participated (bids sent to the analyser leave this list, so there is no
+  // Awaiting Admin Approval filter).
   const [statusFilter, setStatusFilter] = useState("all");
   // Bid To Be Participated also filters by the Representation column.
   const STATUS_OPTIONS = representationPage ? [
     ["filed", "Filed, Waiting for Reply", (row) => row.representation?.filed],
     ["not_filed", "Representation Not Filed", (row) => !row.representation?.filed],
   ] : [
-    ["admin", "Awaiting Admin Approval", (row) => row.pricing_stage?.key === "admin"],
     ["not_admin", "Bid For Participate", (row) => row.pricing_stage?.key !== "admin"],
     ["reply", "Representation Reply Received", (row) => row.representation_returned && row.representation_reply_count > 0],
     ["sent_back", "Sent back by Admin", (row) => row.representation_returned && !row.representation_reply_count],

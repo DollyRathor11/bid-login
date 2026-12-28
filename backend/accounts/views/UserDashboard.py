@@ -12,26 +12,49 @@ from .GemAssignments import active_assignments, assignment_matches_product
 from .ProductDashboard import _model
 
 
+STATUS_LABELS = {"reAnalyze": "re-analyze"}
+
+
+def _group_row(group, labels):
+    """A bid of the dashboard's card list, from a bunch_groups group."""
+    first = group["items"][0]
+    return {
+        "bid_no": group["bid_no"], "products": group["products"], "is_bunch": group["is_bunch"],
+        "dept_name": first.get("dept_name") or "", "end_date": first.get("end_date"),
+        "statuses": sorted(labels), "updated_at": group["updated_at"],
+        "items": [{"product": item.get("product_kind", item["product"]), "status": item["status"]} for item in group["items"]],
+    }
+
+
 def _user_bid_activity(request, user, product):
-    """(labels, when) for each bid the user's cards count."""
+    """(labels, when, row) for each bid the user's cards count; row() gives
+    what the card's list shows for that bid (built only when asked for)."""
     if product == "bunch":
         for group in bunch_groups(request, user, dashboard=True):
-            yield {bunch_dashboard_status(group)}, group["updated_at"]
+            labels = {bunch_dashboard_status(group)}
+            yield labels, group["updated_at"], lambda group=group, labels=labels: _group_row(group, labels)
         return
     if product == "all":
         # "All" counts as admin's "All" does for this user, so both show one
         # number: bids that reached admin, a bunch counted once.
         for group in admin_groups_for_user(request, user.username):
-            yield bunch_metric_statuses(group, "admin"), group["updated_at"]
+            labels = bunch_metric_statuses(group, "admin")
+            yield labels, group["updated_at"], lambda group=group, labels=labels: _group_row(group, labels)
         return
-    for key in (product,):
-        model = _model(key)
-        ownership = Q(user_id=user.id)
-        if any(field.name == "username" for field in model._meta.fields):
-            ownership |= Q(user__isnull=True, username=user.username)
-        bids = model.objects.filter(ownership).exclude(status="draft")
-        for bid in bids.iterator():
-            yield {dashboard_status(bid)}, bid.updated_at or bid.created_at
+    model = _model(product)
+    ownership = Q(user_id=user.id)
+    if any(field.name == "username" for field in model._meta.fields):
+        ownership |= Q(user__isnull=True, username=user.username)
+    bids = model.objects.filter(ownership).exclude(status="draft")
+    for bid in bids.iterator():
+        label = dashboard_status(bid)
+        when = bid.updated_at or bid.created_at
+        yield {label}, when, lambda bid=bid, label=label, when=when: {
+            "bid_no": (bid.bid_no or "").strip(), "products": [product], "is_bunch": False,
+            "dept_name": bid.dept_name or "", "end_date": getattr(bid, "date", None) or getattr(bid, "end_date", None),
+            "statuses": [label], "updated_at": when,
+            "items": [{"product": product, "status": STATUS_LABELS.get(label, label)}],
+        }
 
 
 @require_GET
@@ -49,7 +72,16 @@ def user_dashboard(request):
         day = sunday + timedelta(days=index)
         daily[day.isoformat()] = {"date": day.isoformat(), "day": day.strftime("%a"), "total": 0, "pending": 0, "approved": 0, "reAnalyze": 0, "rejected": 0}
     stats = {"total": 0, "pending": 0, "approved": 0, "reAnalyze": 0, "rejected": 0}
-    for labels, activity_at in _user_bid_activity(request, user, product):
+    if request.GET.get("rows") == "1":
+        # The bids behind one card: ?status=all|pending|approved|reAnalyze|rejected.
+        status = request.GET.get("status", "all")
+        if status != "all" and status not in stats:
+            return JsonResponse({"error": "Unknown status"}, status=400)
+        bids = [row() for labels, _when, row in _user_bid_activity(request, user, product)
+                if status == "all" or status in labels]
+        bids.sort(key=lambda row: row["updated_at"] or timezone.now(), reverse=True)
+        return JsonResponse({"bids": bids})
+    for labels, activity_at, _row in _user_bid_activity(request, user, product):
         stats["total"] += 1
         for label in labels:
             stats[label] += 1

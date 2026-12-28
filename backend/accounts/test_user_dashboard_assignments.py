@@ -131,6 +131,28 @@ class UserDashboardAssignmentTests(SimpleTestCase):
         admin_view.assert_called_once()
         self.assertEqual(stats, {"total": 2, "pending": 1, "approved": 1, "reAnalyze": 1, "rejected": 0})
 
+    def test_card_list_shows_the_bids_the_card_counts(self):
+        """?rows=1&status=x lists exactly the bids counted on card x; a bid
+        with an approved and a rejected item is on both lists."""
+        user = SimpleNamespace(id=17, username="u", role="user")
+
+        def group(bid_no, *statuses):
+            return {"bid_no": bid_no, "products": ["printer"], "is_bunch": True, "updated_at": None,
+                    "items": [{"product": "printer", "status": s, "dept_name": "D", "end_date": None} for s in statuses]}
+
+        groups = [group("B1", "approved", "rejected"), group("B2", "approved"), group("B3", "pending")]
+
+        def rows(status):
+            with patch("accounts.views.UserDashboard._require_role", return_value=(user, None)), \
+                    patch("accounts.views.UserDashboard.admin_groups_for_user", return_value=groups):
+                response = user_dashboard(RequestFactory().get("/", {"product": "all", "rows": "1", "status": status}))
+            return sorted(row["bid_no"] for row in json.loads(response.content)["bids"])
+
+        self.assertEqual(rows("all"), ["B1", "B2", "B3"])
+        self.assertEqual(rows("approved"), ["B1", "B2"])
+        self.assertEqual(rows("rejected"), ["B1"])
+        self.assertEqual(rows("reAnalyze"), [])
+
     def test_admin_analyser_desktop_view_leaves_out_repeated_desktop_bids(self):
         from .views import ProductDashboard
 

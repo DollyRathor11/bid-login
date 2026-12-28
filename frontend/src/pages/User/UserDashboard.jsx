@@ -41,12 +41,14 @@ export default function UserDashboard() {
   }, [product]);
 
   const stats = data?.stats;
+  // Each count card opens the list of the bids it counts.
+  const openCard = (status) => () => navigate(`/user/dashboard-bids?product=${product}&status=${status}`);
   const cards = [
-    { label: "Total Bids", value: stats?.total, Icon: FaFileInvoiceDollar, color: "from-blue-500 to-blue-600" },
-    { label: "Pending Bids", value: stats?.pending, Icon: FaHourglassHalf, color: "from-amber-400 to-amber-500" },
-    { label: "Approved Bids", value: stats?.approved, Icon: FaThumbsUp, color: "from-emerald-500 to-emerald-600" },
-    { label: "Re-Analyze", value: stats?.reAnalyze, Icon: FaThumbsDown, color: "from-rose-500 to-rose-600" },
-    { label: "Rejected Bids", value: stats?.rejected, Icon: FaBan, color: "from-red-800 to-red-950" },
+    { label: "Total Bids", value: stats?.total, Icon: FaFileInvoiceDollar, color: "from-blue-500 to-blue-600", onClick: openCard("all") },
+    { label: "Pending Bids", value: stats?.pending, Icon: FaHourglassHalf, color: "from-amber-400 to-amber-500", onClick: openCard("pending") },
+    { label: "Approved Bids", value: stats?.approved, Icon: FaThumbsUp, color: "from-emerald-500 to-emerald-600", onClick: openCard("approved") },
+    { label: "Re-Analyze", value: stats?.reAnalyze, Icon: FaThumbsDown, color: "from-rose-500 to-rose-600", onClick: openCard("reAnalyze") },
+    { label: "Rejected Bids", value: stats?.rejected, Icon: FaBan, color: "from-red-800 to-red-950", onClick: openCard("rejected") },
     { label: "Bids Assigned to User", value: data?.assigned, Icon: FaClipboardList, color: "from-teal-500 to-teal-600", onClick: () => navigate(product === "bunch" ? "/user/bid-to-be-participated?product=bunch" : "/user/bid-to-be-participated") },
   ];
   const ratio = [
@@ -69,7 +71,7 @@ export default function UserDashboard() {
         return <Tag key={label} {...(onClick ? { type: "button", onClick } : {})} className={`user-dashboard-card ${index < 3 ? "user-dashboard-card-top" : "user-dashboard-card-bottom"} relative flex min-h-[100px] min-w-0 items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br ${color} p-5 text-left text-white shadow-md ${onClick ? "transition hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 focus-visible:ring-offset-2" : ""}`}>
           <div aria-hidden="true" className="absolute -right-4 -top-4 h-24 w-24 rounded-full bg-white/10" />
           <div aria-hidden="true" className="absolute -bottom-6 -right-1 h-16 w-16 rounded-full bg-white/10" />
-          <span className="relative shrink-0 rounded-xl bg-white/80 p-3 text-2xl shadow-inner" style={{ color: label === "Total Bids" ? "#2563eb" : label === "Pending Bids" ? "#f59e0b" : label === "Approved Bids" ? "#059669" : onClick ? "#0d9488" : "#e11d48" }}><Icon /></span>
+          <span className="relative shrink-0 rounded-xl bg-white/80 p-3 text-2xl shadow-inner" style={{ color: label === "Total Bids" ? "#2563eb" : label === "Pending Bids" ? "#f59e0b" : label === "Approved Bids" ? "#059669" : label === "Bids Assigned to User" ? "#0d9488" : "#e11d48" }}><Icon /></span>
           <div className="relative"><p className="text-4xl font-extrabold leading-none">{loading ? "…" : value ?? "—"}</p><p className="mt-1 text-sm font-medium">{label}</p></div>
         </Tag>;
       })}

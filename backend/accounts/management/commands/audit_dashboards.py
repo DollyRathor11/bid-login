@@ -234,6 +234,18 @@ class Command(BaseCommand):
                         f"user {person.username} {product} {card_key}: own vs admin",
                         own.get("stats", {}).get(card_key), seen.get(card_key),
                     )
+            # Each card opens the list of the bids it counts (?rows=1).
+            for card_key in ("total", "pending", "approved", "reAnalyze", "rejected"):
+                listed, problem = self.get("user/dashboard/", {
+                    "product": product, "rows": "1", "status": "all" if card_key == "total" else card_key,
+                }, token=token)
+                if problem:
+                    self.error(f"user {person.username} {product} {card_key} list", problem)
+                else:
+                    self.compare(
+                        f"user {person.username} {product} {card_key}: card vs list",
+                        own.get("stats", {}).get(card_key), len((listed or {}).get("bids") or []),
+                    )
             summary, problem = self.get("admin/dashboard/post-bid-summary/", {"product": product})
             if not problem:
                 self.compare(
