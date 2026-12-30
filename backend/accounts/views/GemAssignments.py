@@ -16,7 +16,8 @@ from ..models import (
     GemRepresentationResult, User,
 )
 from ..bid_status import BID_REJECTED
-from ..representation_sheet import sheet_rows
+from ..representation_sheet import sheet_rows, _bid_key
+from ..bid_details_sheet import sheet_bids
 from .Gem import _require_role
 from .GemOpportunityCleanup import delete_expired_bid_opportunities
 from .GemOpportunities import corrigendum_data
@@ -612,6 +613,15 @@ def gem_bid_assignments(request):
             for row in results:
                 row["representation_reply_count"] = len(row.get("representation_replies") or [])
                 row["representation_replies"] = []
+            if not want_pending:
+                # Whether the bid details Google Sheet has the bid yet: its
+                # Participate button then fills Step 1 from the sheet.
+                try:
+                    in_sheet = sheet_bids()
+                except Exception:
+                    in_sheet = None
+                for row in results:
+                    row["in_sheet"] = None if in_sheet is None else _bid_key(row.get("bid_no")) in in_sheet
             return JsonResponse({"employees": [], "results": results})
         assignments = GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         if user.role == "user":

@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import AioConfig from "./AioConfig";
 import AioBidSummary from "./AioBidSummary";
 import AioDocument from "./AioDocument";
+import { useParticipatePrefill } from "../../../utils/participatePrefill";
+import ParticipateNotice from "../../../components/common/ParticipateNotice";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 const DATA_KEY = "aio_bid_data";
@@ -65,11 +67,14 @@ export default function CreateAioBid() {
 function Basic({ saved, onNext }) {
   const [form, setForm] = useState({ bid_no: saved.bid_no || "", dept_name: saved.dept_name || "", organization: saved.organization || "", address: saved.address || "", qty: saved.qty || "", pincode: saved.pincode || "", atc: saved.atc || "" });
   const [loading, setLoading] = useState(false); const [error, setError] = useState("");
+  // Opened by Participate: Step 1 fills itself from the Google Sheet.
+  const participateNotice = useParticipatePrefill(setForm, Boolean(saved.bid_id));
   const change = (key, value) => setForm((old) => ({ ...old, [key]: value }));
   const submit = async (event) => { event.preventDefault(); setLoading(true); setError(""); try { const body = new FormData(); Object.entries(form).forEach(([key, value]) => body.append(key, value)); body.append("user_id", localStorage.getItem("bid_user_id") || localStorage.getItem("user_id") || ""); body.append("username", localStorage.getItem("user_username") || ""); const response = await fetch(`${API_BASE}/aio-bids/create/`, { method: "POST", body }); const result = await response.json(); if (!response.ok) throw new Error(result.error || "Bid create nahi hua"); onNext({ ...form, bid_id: result.bid_id }); } catch (err) { setError(err.message); } finally { setLoading(false); } };
   return <div className="w-full max-w-[600px] bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
     <h5 className="text-lg font-semibold text-gray-800 mb-5">Create AIO Bid</h5>
     {error && <div className="mb-3 bg-red-50 border border-red-300 text-red-700 text-sm px-3 py-2 rounded">{error}</div>}
+    <ParticipateNotice notice={participateNotice} />
     <form onSubmit={submit} className="space-y-4">
       <div><Label>Bid Number</Label><Input required placeholder="Enter Bid Number" value={form.bid_no} onChange={(e) => change("bid_no", e.target.value)}/></div>
       <div><Label>Department Name</Label><Input required placeholder="Enter Department Name" value={form.dept_name} onChange={(e) => change("dept_name", e.target.value)}/></div>
