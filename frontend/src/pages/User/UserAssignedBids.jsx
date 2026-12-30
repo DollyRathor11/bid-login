@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FaEye } from "react-icons/fa";
 import { sheetTitle } from "../../utils/representationSheet";
 import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
@@ -7,6 +7,7 @@ import ScheduleBidTag from "../../utils/ScheduleBidTag";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
 import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
+import { PARTICIPATE_PRODUCTS, participateProduct, startParticipate } from "../../utils/participatePrefill";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -59,6 +60,15 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [reason, setReason] = useState("");
   // Representation page: the bid whose reason is open in the popup.
   const [viewReasonRow, setViewReasonRow] = useState(null);
+  // Participate opens Step 1 of the bid's product, filled from the Google
+  // Sheet; a bunch bid (or one naming no product) asks which product first.
+  const navigate = useNavigate();
+  const [pickProductRow, setPickProductRow] = useState(null);
+  const participate = (row, product = participateProduct(row)) => {
+    if (!product) { setPickProductRow(row); return; }
+    setPickProductRow(null);
+    navigate(startParticipate(product, row.bid_no));
+  };
   const token = sessionStorage.getItem("token") || localStorage.getItem("token") || "";
   const load = async () => {
     try {
@@ -90,7 +100,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
     finally { setSending(null); }
   };
   useEffect(() => { load(); const timer = setInterval(() => document.visibilityState === "visible" && load(), 30000); return () => clearInterval(timer); }, []);
-  const columns = 8;
+  const columns = representationPage ? 8 : 9;
   return <div className="bg-white shadow-sm">
     <div className="border-b border-gray-200 p-5">
       <h2 className="text-lg font-bold text-slate-900">{representationPage ? "Representation" : "Bid To Be Participated"}</h2>
@@ -118,6 +128,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
         <th className="px-3 py-3">S.No.</th><th className="px-3 py-3">Bid No.</th><th className="px-3 py-3">Start Date</th><th className="px-3 py-3">End Date</th><th className="px-3 py-3">Item</th><th className="px-3 py-3">Corrigendum</th>
         {representationPage && <th className="px-3 py-3 text-center">Reason</th>}
         {!representationPage && <th className="px-3 py-3">Status</th>}
+        {!representationPage && <th className="px-3 py-3">Participate</th>}
         <th className="px-3 py-3">{representationPage ? "Status" : "Representation"}</th>
       </tr></thead><tbody>
         {pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
@@ -140,6 +151,15 @@ export default function UserAssignedBids({ mode = "participate" }) {
                 title={sheetTitle(row.representation)}>Representation Not Filed</span>}
           </td>}
           {!representationPage && <td className="px-3 py-3"><PricingStage stage={row.pricing_stage} /></td>}
+          {!representationPage && <td className="px-3 py-3">
+            <button type="button" onClick={() => participate(row)} title="Open Step 1 of this bid, filled from the Google Sheet"
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-xs font-semibold text-white shadow-sm hover:bg-emerald-700">
+              Participate
+            </button>
+            {/* Whether the bid details Google Sheet has this bid yet (checked on every refresh). */}
+            {row.in_sheet === true && <div className="mt-1 text-[11px] font-semibold text-emerald-700">Sheet data ready</div>}
+            {row.in_sheet === false && <div className="mt-1 text-[11px] text-slate-400">Not in sheet yet</div>}
+          </td>}
           {!representationPage && row.representation_returned && <td className="px-3 py-3">
             {/* The reply itself is shown only in Post Bid (My Representation). */}
             {row.representation_reply_count
@@ -177,6 +197,23 @@ export default function UserAssignedBids({ mode = "participate" }) {
         <p className="mt-4 max-h-80 overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-slate-50 p-3 text-sm text-slate-800">
           {viewReasonRow.representation_reason || "No reason was given for this bid."}
         </p>
+      </div>
+    </div>}
+    {pickProductRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => setPickProductRow(null)}>
+      <div className="w-full max-w-md rounded-xl bg-white p-5 shadow-xl" onClick={(event) => event.stopPropagation()}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-slate-900">Participate: choose the product</h3>
+            <p className="mt-1 break-all text-xs text-slate-500">Bid {pickProductRow.bid_no}</p>
+          </div>
+          <button type="button" onClick={() => setPickProductRow(null)} className="font-bold text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          {PARTICIPATE_PRODUCTS.map((product) => <button key={product.key} type="button" onClick={() => participate(pickProductRow, product)}
+            className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:border-emerald-500 hover:bg-emerald-50 hover:text-emerald-800">
+            {product.label}
+          </button>)}
+        </div>
       </div>
     </div>}
     {reasonRow && <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onClick={() => !sending && setReasonRow(null)}>

@@ -5,6 +5,7 @@ from .views.GemProductSpecs import import_gem_product_specs, replace_from_gem_ma
 from . import views
 from .views.PendingAtAdmin import pending_at_admin
 from .views.ManualBidOpportunity import manual_bid_opportunities
+from .views.BidDetailsSheet import bid_sheet_details
 from .views.GemAssignments import admin_representation_bids, admin_representation_cancellations
 from .views.generated_download import download_generated_pdf
 from .views.special_document import (
@@ -198,6 +199,7 @@ urlpatterns = [
     path("gem/bid-links/", views.gem_bid_links, name="gem_bid_links"),
     path("analyser/pending-at-admin/", pending_at_admin, name="pending_at_admin"),
     path("gem/bid-assignments/", views.gem_bid_assignments, name="gem_bid_assignments"),
+    path("gem/bid-sheet-details/", bid_sheet_details, name="bid_sheet_details"),
     path("desktop-bids/<int:bid_id>/gem-jobs/", views.create_gem_upload_job, name="create_gem_upload_job"),
     path("printer-bids/<int:bid_id>/gem-jobs/", views.create_printer_gem_upload_job, name="create_printer_gem_upload_job"),
     path("workstation-bids/<int:bid_id>/gem-jobs/", views.create_workstation_gem_upload_job, name="create_workstation_gem_upload_job"),

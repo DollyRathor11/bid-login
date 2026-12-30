@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from "react";
 import { fetchComponentRates } from "../../../utils/componentRates";
 import useComponentOptions from "../../../hooks/useComponentOptions";
 import { componentPriceValue, priceInputValue, EPBG_INPUT_RULES } from "../../../utils/price";
+import { readParticipateSheet } from "../../../utils/participatePrefill";
+import { desktopConfigFromSheet } from "../../../utils/desktopSheetConfig";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -305,6 +307,37 @@ export default function DesktopConfig({ bidData, onNext, quote }) {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [processorNoneGroup, setProcessorNoneGroup] = useState(null);
+  const [sheetNotice, setSheetNotice] = useState("");
+
+  // Opened by Participate: once the live rates are in, the empty fields are
+  // filled from the bid's Google Sheet row (once per bid) and priced.
+  useEffect(() => {
+    if (quote || !optionsRevision || !bid_id) return;
+    const appliedKey = `desktop_sheet_applied_${bid_id}`;
+    if (sessionStorage.getItem(appliedKey)) return;
+    const rows = readParticipateSheet(bidData?.bid_no);
+    if (!rows) return;
+    sessionStorage.setItem(appliedKey, "1");
+    const values = desktopConfigFromSheet(rows[0], { PROCESSORS, MONITORS });
+    const lists = { processor: PROCESSORS, ram: RAMS, hdd: HDDS, ssd: SSDS, ssd2: SSDS, os: OS_OPTIONS, dvd: DVDS, wifi: WIFIS,
+      monitor: MONITORS, cabinet: CABINETS, keyboard: KEYBOARDS, warranty: WARRANTIES, motherboard: MOTHERBOARDS };
+    const filled = [];
+    setForm((prev) => {
+      const next = { ...prev };
+      Object.entries(values).forEach(([key, value]) => {
+        if (!value) return;
+        const empty = !String(prev[key] ?? "").trim() || (key === "hddreturnable" && prev[key] === INITIAL_FORM.hddreturnable);
+        if (!empty) return;
+        next[key] = value;
+        if (lists[key]) next[`${key}_price`] = value === "None" ? "" : getPriceFromLocalData(lists[key], value);
+        filled.push(key);
+      });
+      return next;
+    });
+    setSheetNotice(rows.length > 1
+      ? `Filled from the Google Sheet (first of ${rows.length} rows for this bid). Please check every field before saving.`
+      : "Filled from the Google Sheet. Please check every field before saving.");
+  }, [optionsRevision, bid_id]);
 
   useEffect(() => {
     setForm((prev) => {
@@ -466,6 +499,7 @@ export default function DesktopConfig({ bidData, onNext, quote }) {
         <h5 className="text-lg font-semibold text-gray-800">Create Desktop Configuration</h5>
       </div>
 
+      {sheetNotice && <div className="mb-4 rounded border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm text-emerald-800">{sheetNotice}</div>}
       {msg && (
         <div
           className={`mb-4 px-4 py-2 rounded text-sm font-medium ${

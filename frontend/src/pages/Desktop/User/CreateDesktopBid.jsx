@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import DesktopConfig from "./DesktopConfig";
 import DesktopBidSummary from "./DesktopBidSummary";
 import Document from "./Document";
+import { useParticipatePrefill } from "../../../utils/participatePrefill";
+import ParticipateNotice from "../../../components/common/ParticipateNotice";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -193,6 +195,8 @@ function Step1Form({ onNext, savedData }) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Opened by Participate: Step 1 fills itself from the Google Sheet.
+  const participateNotice = useParticipatePrefill(setForm, Boolean(savedData?.bid_id));
 
   const handleChange = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -257,6 +261,8 @@ function Step1Form({ onNext, savedData }) {
           Create Desktop Bid
         </h5>
       </div>
+
+      <ParticipateNotice notice={participateNotice} />
 
       {error && (
         <div className="mb-3 bg-red-50 border border-red-300 text-red-700 text-sm px-3 py-2 rounded">

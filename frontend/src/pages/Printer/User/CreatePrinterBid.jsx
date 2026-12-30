@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import PrinterConfig from "./PrinterConfig";
 import PrinterBidSummary from "./PrinterBidSummary";
 import PrinterDocument from "./PrinterDocument";
+import { useParticipatePrefill } from "../../../utils/participatePrefill";
+import ParticipateNotice from "../../../components/common/ParticipateNotice";
 
 const API_BASE = import.meta.env.VITE_API_URL;
 
@@ -196,6 +198,8 @@ function Step1Form({ onNext, savedData, productMode = "printer" }) {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  // Opened by Participate: Step 1 fills itself from the Google Sheet.
+  const participateNotice = useParticipatePrefill(setForm, Boolean(savedData?.bid_id));
 
   const handleChange = (key, value) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -273,6 +277,7 @@ function Step1Form({ onNext, savedData, productMode = "printer" }) {
         </div>
       )}
 
+      <ParticipateNotice notice={participateNotice} />
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <Label>Bid Number</Label>
