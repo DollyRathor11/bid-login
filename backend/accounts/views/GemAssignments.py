@@ -247,14 +247,15 @@ def with_pricing_stage(data_rows):
     return data_rows
 
 
-def user_visible_assignments(user=None):
+def user_visible_assignments(user=None, ended=False):
     """A user's Bid To Be Participated: their assignments whose End Date has
-    not passed and which admin has not decided yet (see _undecided_rows)."""
+    not passed (ended=True: has passed) and which admin has not decided yet
+    (see _undecided_rows)."""
     latest_action = GemBidAssignmentHistory.objects.filter(assignment_id=OuterRef("pk")).order_by("-changed_at", "-id").values("action")[:1]
     queryset = (
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .annotate(last_assignment_action=Subquery(latest_action))
-        .filter(opportunity__end_date__gt=timezone.now())
+        .filter(**{f"opportunity__end_date__{'lte' if ended else 'gt'}": timezone.now()})
         .filter(Q(hidden_for_user=False) | Q(hidden_for_user=True, last_assignment_action="auto_completed_after_bid_submission"))
         .exclude(status="skipped")
     )
@@ -414,6 +415,16 @@ def representation_pending(row):
     marked, not back in Bid To Be Participated and not rejected."""
     return (row.representation_marked_at is not None and row.representation_returned_at is None
             and row.status != "skipped")
+
+
+def user_representation_assignments(user):
+    """The user's Representation page: bids waiting on a representation. A
+    bid whose End Date passes there stays there, also when its reply comes
+    after that (Bid To Be Participated lists no ended bid)."""
+    ended = [row for row in user_visible_assignments(user, ended=True)
+             if row.representation_marked_at is not None
+             and (row.representation_returned_at is None or row.representation_returned_at >= row.opportunity.end_date)]
+    return [row for row in user_visible_assignments(user) if representation_pending(row)] + ended
 
 
 def representation_pending_for_admin(data_rows):
@@ -629,7 +640,7 @@ def gem_bid_assignments(request):
             sync_my_representation_replies(user)
             # Bid To Be Participated lists exactly what the Bids Assigned to
             # User card counts (active_assignments).
-            rows = ([row for row in user_visible_assignments(user) if representation_pending(row)]
+            rows = (user_representation_assignments(user)
                     if want_pending else active_assignments(user))
             results = with_representation([_assignment_data(row) for row in rows])
             if not want_pending:

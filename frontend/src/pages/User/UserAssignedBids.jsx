@@ -39,8 +39,9 @@ export default function UserAssignedBids({ mode = "participate" }) {
   const [statusFilter, setStatusFilter] = useState("all");
   // Bid To Be Participated also filters by the Representation column.
   const STATUS_OPTIONS = representationPage ? [
-    ["filed", "Filed, Waiting for Reply", (row) => row.representation?.filed],
-    ["not_filed", "Representation Not Filed", (row) => !row.representation?.filed],
+    ["filed", "Filed, Waiting for Reply", (row) => row.representation?.filed && !row.representation_reply_count],
+    ["not_filed", "Representation Not Filed", (row) => !row.representation?.filed && !row.representation_reply_count],
+    ["replied", "Representation Reply Received", (row) => row.representation_reply_count > 0],
   ] : [
     ["not_admin", "Bid For Participate", (row) => row.pricing_stage?.key !== "admin"],
     ["reply", "Representation Reply Received", (row) => row.representation_returned && row.representation_reply_count > 0],
@@ -144,7 +145,10 @@ export default function UserAssignedBids({ mode = "participate" }) {
           </td>}
           {representationPage && <td className="px-3 py-3">
             {/* Checked against the representation Google Sheet. */}
-            {row.representation?.filed
+            {row.representation_reply_count > 0
+              // A reply that came after the End Date: the ended bid stays on this page.
+              ? <span className="inline-flex rounded-full bg-emerald-50 leading-snug px-2.5 py-1 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200">Representation Reply Received</span>
+              : row.representation?.filed
               ? <span className="inline-flex rounded-full bg-sky-50 leading-snug px-2.5 py-1 text-xs font-semibold text-sky-700 ring-1 ring-inset ring-sky-200"
                 title={sheetTitle(row.representation)}>Filed, Waiting for Reply</span>
               : <span className="inline-flex rounded-full bg-amber-50 leading-snug px-2.5 py-1 text-xs font-semibold text-amber-700 ring-1 ring-inset ring-amber-200"
