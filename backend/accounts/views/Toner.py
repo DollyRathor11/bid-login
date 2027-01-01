@@ -225,6 +225,9 @@ def list_toner_bids(r):
     if role != "admin":
         from ..bunch_membership import exclude_bunch_bids
         q = exclude_bunch_bids(q)
+    if s=="re-analyze":
+        from ..dashboard_metrics import without_ended_reanalyse
+        q=without_ended_reanalyse(q)
     rows=[_json(x,r) for x in q]
     if s:
         for x in rows:

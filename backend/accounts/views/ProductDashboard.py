@@ -184,7 +184,7 @@ def admin_person_dashboard(request, product, endpoint):
 @require_http_methods(["GET"])
 def admin_dashboard_bids(request, product):
     from .Gem import _require_role
-    from ..dashboard_metrics import dashboard_status
+    from ..dashboard_metrics import dashboard_status, ended_reanalyse_ids
     _, error = _require_role(request, {"admin"})
     if error:
         return error
@@ -203,8 +203,10 @@ def admin_dashboard_bids(request, product):
         from .Toner import _json as toner_data
         serializer = {"desktop": _bid_data, "workstation": _workstation_bid_data, "printer": _printer_bid_data, "aio": aio_data, "toner": toner_data}[product]
     rows = []
-    for bid in _admin_dashboard_queryset(request, product).order_by("-created_at"):
-        if label != "all" and dashboard_status(bid) != label:
+    bids = list(_admin_dashboard_queryset(request, product).order_by("-created_at"))
+    ended = ended_reanalyse_ids(bids) if label == "reAnalyze" else set()
+    for bid in bids:
+        if label != "all" and (dashboard_status(bid) != label or bid.pk in ended):
             continue
         row = {
             "id": bid.id, "bid_no": bid.bid_no, "dept_name": bid.dept_name,
@@ -369,10 +371,14 @@ def _stats(request, product):
         rejected = queryset.filter(review_status=BID_REJECTED).count()
     if request.GET.get("user") or analyser:
         pending = queryset.count() - approved - re_analyze - rejected
+    # Ended ones left the Re-Analyze tab; they still count in the total.
+    from ..dashboard_metrics import ended_reanalyse_ids
+    sent_back = (queryset.filter(status__in=["rejected", "re-analyze"]) if product in ("aio", "toner")
+                 else queryset.filter(review_status="re-analyze"))
     return JsonResponse({
         "pending": pending,
         "approved": approved,
-        "reAnalyze": re_analyze,
+        "reAnalyze": re_analyze - len(ended_reanalyse_ids(sent_back)),
         "rejected": rejected,
         "total": pending + approved + re_analyze + rejected,
     })

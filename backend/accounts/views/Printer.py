@@ -1626,6 +1626,9 @@ def list_printer_bids(request):
         if role != "admin":
             from ..bunch_membership import exclude_bunch_bids
             bids = exclude_bunch_bids(bids)
+        if status_filter == "re-analyze":
+            from ..dashboard_metrics import without_ended_reanalyse
+            bids = without_ended_reanalyse(bids)
         label = BID_REJECTED if status_filter == REJECTED_SECTION else status_filter
         return JsonResponse([_printer_bid_data(bid, request, label) for bid in bids], safe=False)
     except Exception as e:

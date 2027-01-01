@@ -14,7 +14,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_http_methods
 
-from ..dashboard_metrics import PRODUCTS, dashboard_status
+from ..dashboard_metrics import PRODUCTS, dashboard_status, ended_bid_keys
 from ..bunch_membership import eligible_groups, normalized_number
 from ..bid_models import bid_key, bid_keys_with_model
 from ..models import BunchProductLink, UpsBid
@@ -190,6 +190,13 @@ def bunch_metric_statuses(group, role):
     return {bunch_dashboard_status(group)}
 
 
+def bunch_card_statuses(group, role):
+    """The cards and status tabs a bid is on: not Re-Analyze once its End Date
+    has passed (see ended_reanalyse_ids). Charts keep bunch_metric_statuses."""
+    labels = bunch_metric_statuses(group, role)
+    return labels - {"reAnalyze"} if group.get("ended") else labels
+
+
 def bunch_dashboard_summary(request, actor, year, include_individual=False):
     stats = dict.fromkeys(("total", "pending", "approved", "reAnalyze", "rejected"), 0)
     months = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
@@ -199,7 +206,7 @@ def bunch_dashboard_summary(request, actor, year, include_individual=False):
     for group in bunch_groups(request, actor, dashboard=True, include_individual=include_individual):
         stats["total"] += 1
         labels = bunch_metric_statuses(group, actor.role)
-        for label in labels:
+        for label in bunch_card_statuses(group, actor.role):
             stats[label] += 1
         created = timezone.localtime(group["created_at"])
         years.add(created.year)
@@ -241,7 +248,7 @@ def admin_bunch_dashboard(request):
         groups = bunch_groups(request, actor, dashboard=True, include_individual=True)
         groups.sort(key=lambda group: group["updated_at"], reverse=True)
         return JsonResponse({"results": [group for group in groups
-                            if label == "all" or label in bunch_metric_statuses(group, actor.role)]})
+                            if label == "all" or label in bunch_card_statuses(group, actor.role)]})
     try:
         year = int(request.GET.get("year") or timezone.localdate().year)
         if not 1 <= year <= 9999:
@@ -329,7 +336,10 @@ def bunch_groups(request, actor, search="", exact="", dashboard=False, include_i
         if username:
             groups = {key: matching for key, entries in groups.items()
                       if (matching := [row for row in entries if row[field] == username])}
-    return [{"bid_no": entries[0]["bid_no"].strip(), "products": sorted({r.get("product_kind", r["product"]) for r in entries}),
+    ended = ended_bid_keys((row["bid_no"], row.get("end_date")) for entries in groups.values()
+                           for row in entries if row["status"] == "re-analyze")
+    return [{"bid_no": entries[0]["bid_no"].strip(), "ended": normalized_number(entries[0]["bid_no"]) in ended,
+                "products": sorted({r.get("product_kind", r["product"]) for r in entries}),
                 "is_bunch": isinstance(key, str),
                 "bunch_size": bunch_sizes.get(key, 1),
                 "status": bunch_status(entries), "updated_at": max(r["updated_at"] for r in entries),
@@ -356,6 +366,8 @@ def bunch_bids(request):
         # Match the group's items so a mixed bunch remains discoverable in
         # each relevant status tab instead of hiding approved/rejected items.
         results = [group for group in results if any(row["status"] == status for row in group["items"])]
+    if status == "re-analyze":
+        results = [group for group in results if not group["ended"]]
     count = len(results)
     try:
         page = max(1, int(request.GET.get("page", "1")))

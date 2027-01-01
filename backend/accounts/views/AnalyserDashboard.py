@@ -3,7 +3,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_GET
 
 from ..bunch_membership import exclude_repeated_desktop_bids
-from ..dashboard_metrics import PRODUCTS, analyser_dashboard_bids, dashboard_status
+from ..dashboard_metrics import PRODUCTS, analyser_dashboard_bids, dashboard_status, ended_reanalyse_ids
 from .BunchBids import bunch_dashboard_summary
 from .Gem import _require_role
 from .ProductDashboard import _model
@@ -44,9 +44,10 @@ def analyser_dashboard(request):
         from .Toner import _json as toner_data
         serializer = {"desktop": _bid_data, "workstation": _workstation_bid_data, "printer": _printer_bid_data, "aio": aio_data, "toner": toner_data}[product]
         rows = []
+        ended = ended_reanalyse_ids(bids) if wanted == "reAnalyze" else set()
         for bid in bids.iterator():
             label = dashboard_status(bid)
-            if wanted == "all" or label == wanted:
+            if wanted == "all" or (label == wanted and getattr(bid, "pk", None) not in ended):
                 rows.append({**serializer(bid, request), "dashboard_status": label})
         return JsonResponse({"bids": rows})
     try:
@@ -61,10 +62,12 @@ def analyser_dashboard(request):
     months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
     monthly = [{"month": month, "monthNumber": index + 1, **{key: 0 for key in stats}} for index, month in enumerate(months)]
     years = {timezone.localdate().year, year}
+    ended = ended_reanalyse_ids(bids)
     for bid in bids.iterator():
         label = dashboard_status(bid)
         stats["total"] += 1
-        stats[label] += 1
+        if getattr(bid, "pk", None) not in ended:
+            stats[label] += 1
         if bid.created_at:
             created = timezone.localtime(bid.created_at)
             years.add(created.year)

@@ -5369,6 +5369,9 @@ def list_desktop_bids(request):
         bids = exclude_repeated_desktop_bids(bids)
         if role != "admin":
             bids = exclude_bunch_bids(bids)
+        if status_filter == "re-analyze":
+            from ..dashboard_metrics import without_ended_reanalyse
+            bids = without_ended_reanalyse(bids)
         # Rejected rows say "bid_rejected": AIO/Toner screens read "rejected" as re-analyze.
         label = BID_REJECTED if status_filter == REJECTED_SECTION else status_filter
         result = [_bid_data(bid, request, status_label=label) for bid in bids]
@@ -7001,7 +7004,8 @@ def desktop_re_analyze_count(request):
         if year:
             qs = qs.filter(created_at__year=int(year))
 
-        return JsonResponse({"count": qs.count()}, status=200)
+        from ..dashboard_metrics import without_ended_reanalyse
+        return JsonResponse({"count": without_ended_reanalyse(qs).count()}, status=200)
 
     except Exception as e:
         return JsonResponse({"error": str(e)}, status=400)
@@ -7178,11 +7182,14 @@ def admin_desktop_stats(request):
         approved = base_qs.filter(review_status="approved").count()
         re_analyze = base_qs.filter(review_status="re-analyze").count()
         rejected = base_qs.filter(review_status=BID_REJECTED).count()
+        # Ended ones left the Re-Analyze tab; they still count in the total.
+        from ..dashboard_metrics import ended_reanalyse_ids
+        ended = len(ended_reanalyse_ids(base_qs.filter(review_status="re-analyze")))
 
         return JsonResponse({
             "pending": pending,
             "approved": approved,
-            "reAnalyze": re_analyze,
+            "reAnalyze": re_analyze - ended,
             "rejected": rejected,
             "total": pending + approved + re_analyze + rejected,
         }, status=200)

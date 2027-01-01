@@ -305,15 +305,41 @@ def active_assignments(user=None):
 MISSED_FROM = datetime(2026, 12, 15, 16, 0, tzinfo=dt_timezone(timedelta(hours=5, minutes=30)))
 
 
+def _reanalyse_bid_nos(bid_nos):
+    """Of these bid numbers, the ones with a pricing now sent back for
+    re-analysis in any product, upper-cased and stripped."""
+    from ..models import DesktopBid, PrinterBid, UpsBid, WorkstationBid
+    from .Aio import AioBid, _ensure_table as ensure_aio_table
+    from .Toner import TonerBid, _ensure_table as ensure_toner_table
+
+    wanted = {str(value or "").strip() for value in bid_nos} - {""}
+    if not wanted:
+        return set()
+    ensure_aio_table()
+    ensure_toner_table()
+    return {
+        str(bid_no).strip().upper()
+        for model, field in ((DesktopBid, "review_status"), (WorkstationBid, "review_status"), (PrinterBid, "review_status"),
+                             (AioBid, "status"), (TonerBid, "status"), (UpsBid, "status"))
+        for bid_no in _matching_bid_nos(model.objects.filter(**{f"{field}__in": ["re-analyze", "rejected"]}), wanted)
+        .values_list("bid_no", flat=True)
+    }
+
+
 def missed_assignments():
     """Assigned bids whose End Date passed without being participated
-    nor decided by admin (see _undecided_rows): the bid was missed."""
+    nor decided by admin (see _undecided_rows): the bid was missed. A bid
+    approved once and then sent back for re-analysis keeps its "participated"
+    status, but was missed too if it ended there."""
     rows = list(
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
-        .exclude(status__in=["participated", "skipped"])
+        .exclude(status="skipped")
     )
-    return _undecided_rows(rows)
+    number = lambda row: str(row.opportunity.bid_no or "").strip().upper()
+    participated = {number(row) for row in rows if getattr(row, "status", "") == "participated"}
+    left_out = participated - _reanalyse_bid_nos(participated)
+    return _undecided_rows([row for row in rows if number(row) not in left_out])
 
 
 def _category(value):
