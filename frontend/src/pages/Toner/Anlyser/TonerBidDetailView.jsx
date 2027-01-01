@@ -599,7 +599,7 @@ export default function TonerBidDetailView() {
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-700 border border-rose-300">⚠️ Re-Analyze Required</span>
         )}
         {isPending && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-300">⏳ Pending</span>
+          <button type="button" onClick={() => { if (readOnly) return; const fields = REQUIRED_FIELDS; const all = fields.every((field) => !!verifiedFields[field]); setVerifiedFields((prev) => { const next = { ...prev }; fields.forEach((field) => { next[field] = !all; }); return next; }); }} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-300 cursor-default select-none">⏳ Pending</button>
         )}
         {isAnalyzed && (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-blue-100 text-blue-700 border border-blue-300">📤 Sent to Admin</span>

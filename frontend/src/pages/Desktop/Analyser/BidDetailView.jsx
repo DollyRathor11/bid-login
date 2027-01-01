@@ -896,9 +896,9 @@ export default function BidDetailView({ product = "desktop" }) {
           </span>
         )}
         {isPending && (
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-300">
+          <button type="button" onClick={() => { if (readOnly) return; const fields = activeRequiredFields; const all = fields.every((field) => !!verifiedFields[field]); setVerifiedFields((prev) => { const next = { ...prev }; fields.forEach((field) => { next[field] = !all; }); return next; }); }} className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-700 border border-amber-300 cursor-default select-none">
             ⏳ Pending
-          </span>
+          </button>
         )}
         {readOnly && isReviewed && (
           <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-green-100 text-green-700 border border-green-300">
