@@ -34,25 +34,19 @@ export function participateProduct(row) {
 // bid of that product is cleared) and fills itself from the Google Sheet.
 export function startParticipate(product, bidNo) {
   product.storage.forEach((key) => localStorage.removeItem(key));
-  return `${product.path}?participate=${encodeURIComponent(bidNo)}`;
-}
-
-const sheetKey = (bidNo) => `participate_sheet_${String(bidNo || "").trim().toUpperCase()}`;
-
-// The bid's Google Sheet rows saved when Participate filled Step 1, or null.
-export function readParticipateSheet(bidNo) {
-  try {
-    const rows = JSON.parse(sessionStorage.getItem(sheetKey(bidNo)) || "null");
-    return Array.isArray(rows) && rows.length ? rows : null;
-  } catch {
-    return null;
+  // Step 2 drafts saved earlier: Step 2 is never filled from the sheet, and a
+  // draft from when it was would still show those values.
+  if (product.key === "desktop") {
+    Object.keys(localStorage).filter((key) => key.startsWith("desktop_config_draft_")).forEach((key) => localStorage.removeItem(key));
   }
+  return `${product.path}?participate=${encodeURIComponent(bidNo)}`;
 }
 
 // Step 1 forms: when the page was opened by Participate, fills the form from
 // the bid's row in the bid details Google Sheet (only the cells that have a
 // value). Skipped once Step 1 was saved (returning to Step 1 keeps what the
-// user saved). Returns the line to show above the form (ParticipateNotice).
+// user saved). Only Step 1: the user fills Step 2 themselves, on every
+// product. Returns the line to show above the form (ParticipateNotice).
 export function useParticipatePrefill(setForm, skip = false) {
   const [params] = useSearchParams();
   const bidNo = params.get("participate");
@@ -78,10 +72,8 @@ export function useParticipatePrefill(setForm, skip = false) {
         }
         const filled = Object.fromEntries(Object.entries(data.step1 || {}).filter(([, value]) => String(value ?? "").trim()));
         setForm((prev) => ({ ...prev, bid_no: bidNo, ...filled }));
-        // Step 2 fills itself from the same rows (readParticipateSheet).
-        sessionStorage.setItem(sheetKey(bidNo), JSON.stringify(data.rows));
         const extra = data.rows.length > 1 ? ` The sheet has ${data.rows.length} rows for this bid; the first row was used.` : "";
-        setNotice({ tone: "ok", text: `Filled from the Google Sheet. Please check before continuing.${extra}` });
+        setNotice({ tone: "ok", text: `Step 1 filled from the Google Sheet. Please check before continuing.${extra}` });
       })
       .catch((err) => {
         if (cancelled) return;
