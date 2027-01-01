@@ -213,6 +213,14 @@ export default function AdminBidToBeParticipated() {
   const searchedRows = filterByBidNo(filteredRows, search);
   const { pageRows, pageCount, currentPage, offset } = paginate(searchedRows, page);
   const firstUnassignedRowIndex = pageRows.findIndex((row) => !row.is_assigned);
+  // "Select All" appears once a product is picked: it ticks every unassigned
+  // bid of that product (all pages, after the search).
+  const selectableIds = searchedRows.filter((row) => !row.is_assigned).map((row) => row.id);
+  const allSelected = selectableIds.length > 0 && selectableIds.every((id) => selectedIds.includes(id));
+  const toggleAll = () => {
+    setError("");
+    setSelectedIds(allSelected ? [] : selectableIds);
+  };
 
   return (
     <div className="bg-white">
@@ -220,13 +228,18 @@ export default function AdminBidToBeParticipated() {
         <h2 className="text-lg font-bold text-slate-900">Bid To Be Participated</h2>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <label htmlFor="item-filter" className="text-sm font-semibold text-slate-700">Item:</label>
-          <select id="item-filter" value={itemFilter} onChange={(event) => { setItemFilter(event.target.value); setPage(1); }}
+          <select id="item-filter" value={itemFilter} onChange={(event) => { setItemFilter(event.target.value); setSelectedIds([]); setPage(1); }}
             className="min-w-48 rounded border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none focus:border-blue-500">
             <option value="all">All Items ({rows.length})</option>
             {itemTypes.map((type) => <option key={type} value={type}>
               {itemLabels[type] || type} ({rows.filter((row) => categoryForRow(row) === type).length})
             </option>)}
           </select>
+          {itemFilter !== "all" && selectableIds.length > 0 && <label className="inline-flex min-h-9 cursor-pointer items-center gap-2 rounded border border-blue-200 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-800">
+            <input type="checkbox" checked={allSelected} disabled={assigning} onChange={toggleAll} className="h-4 w-4 accent-blue-600" />
+            Select All ({selectableIds.length})
+            {selectedIds.length > 0 && !allSelected && <span className="font-normal text-blue-700">· {selectedIds.length} selected</span>}
+          </label>}
           <BidSearchBox value={search} onChange={(value) => { setSearch(value); setPage(1); }} />
           <ManualBidForm documentType={manualType || (itemFilter === "boq" ? "boq" : "bunch")}
             onDocumentTypeChange={setManualType} onAdded={row => {
