@@ -332,8 +332,8 @@ def missed_assignments():
     """Assigned bids whose End Date passed without being participated
     nor decided by admin (see _undecided_rows): the bid was missed. A bid
     approved once and then sent back for re-analysis keeps its "participated"
-    status, but was missed too if it ended there. A bid on the Representation
-    page is never missed, also after its End Date: it stays on that page."""
+    status, but was missed too if it ended there. A representation bid is never
+    missed, replied or not: it stays on that page (ended_on_representation)."""
     rows = list(
         GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
         .filter(opportunity__end_date__lte=timezone.now(), opportunity__end_date__gte=MISSED_FROM)
@@ -423,10 +423,15 @@ def representation_pending(row):
 
 
 def ended_on_representation(row):
-    """An ended bid that was on the Representation page when its End Date
-    passed (a reply or send-back after that does not move it)."""
-    return (getattr(row, "representation_marked_at", None) is not None
-            and (row.representation_returned_at is None or row.representation_returned_at >= row.opportunity.end_date))
+    """An ended bid kept on the Representation page, never in Bids Missed: it
+    was there when its End Date passed, or GeM's reply had sent it back to Bid
+    To Be Participated and it was not participated. A bid admin sent back
+    without a reply is an ordinary one again."""
+    if getattr(row, "representation_marked_at", None) is None:
+        return False
+    if row.representation_returned_at is None or row.representation_returned_at >= row.opportunity.end_date:
+        return True
+    return representation_replied(row) and row.status != "participated"
 
 
 def user_representation_assignments(user):

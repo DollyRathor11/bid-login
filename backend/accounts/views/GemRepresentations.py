@@ -26,36 +26,47 @@ REPLY_SCAN_LEASE_SECONDS = 55 * 60
 REPLY_SCAN_LEASE_FILE = os.path.join(tempfile.gettempdir(), "representation_reply_scan_lease.json")
 
 
-def _lease_until():
+def _leases():
+    """{"until": any computer's scan, "status_until": a scan that also reads
+    whether the bids were cancelled or extended}."""
     try:
         with open(REPLY_SCAN_LEASE_FILE, encoding="utf-8") as handle:
-            return float(json.load(handle).get("until", 0))
+            saved = json.load(handle)
+        return {key: float(saved.get(key, 0)) for key in ("until", "status_until")}
     except (OSError, ValueError, TypeError, AttributeError):
-        return 0.0
+        return {"until": 0.0, "status_until": 0.0}
 
 
-def _set_lease(until):
+def _set_leases(**changes):
     try:
+        leases = {**_leases(), **changes}
         with open(REPLY_SCAN_LEASE_FILE, "w", encoding="utf-8") as handle:
-            json.dump({"until": until}, handle)
+            json.dump(leases, handle)
     except OSError:
         pass
 
 
-def take_reply_scan(bid_numbers, now=None):
+def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False):
     """The bids for an auto scan, or [] while another computer has this
-    hour's scan. Taken only when there is something to scan."""
+    hour's scan. Taken only when there is something to scan. reads_status: an
+    extension that also reads cancelled/extended bids; an older one never
+    keeps the hour from it. force: Check Replies Now, pressed by a person."""
     now = now or time.time()
     if not bid_numbers:
         return [], False
-    if _lease_until() > now:
+    if not force and _leases()["status_until" if reads_status else "until"] > now:
         return [], True
-    _set_lease(now + REPLY_SCAN_LEASE_SECONDS)
+    until = now + REPLY_SCAN_LEASE_SECONDS
+    _set_leases(until=until, **({"status_until": until} if reads_status else {}))
     return bid_numbers, False
 
 
-def release_reply_scan():
-    _set_lease(0)
+def release_reply_scan(reads_status=False):
+    """Given back: an older extension never gives back a newer one's scan."""
+    if reads_status:
+        _set_leases(until=0, status_until=0)
+    elif _leases()["status_until"] <= time.time():
+        _set_leases(until=0)
 
 
 def _reply_scan_request(request):
@@ -283,7 +294,8 @@ def gem_representation_results(request):
         # a reply or already replied, FILED ones first (reply_pending_bid_nos).
         if request.GET.get("reply_pending"):
             if request.GET.get("auto"):
-                bid_numbers, taken = take_reply_scan(reply_pending_bid_nos())
+                bid_numbers, taken = take_reply_scan(
+                    reply_pending_bid_nos(), reads_status=bool(request.GET.get("status")), force=bool(request.GET.get("now")))
                 return JsonResponse({"bid_numbers": bid_numbers, "taken": taken})
             return JsonResponse({"bid_numbers": reply_pending_bid_nos()})
         if request.GET.get("pending_replies"):
@@ -333,7 +345,7 @@ def gem_representation_results(request):
         return JsonResponse({"deleted": len(deleted_ids), "deleted_ids": deleted_ids})
 
     if isinstance(body, dict) and body.get("action") == "reply_scan_release":
-        release_reply_scan()
+        release_reply_scan(reads_status=bool(body.get("status")))
         return JsonResponse({"released": True})
 
     if isinstance(body, dict) and body.get("action") == "bid_status":

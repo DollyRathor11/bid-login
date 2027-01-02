@@ -604,10 +604,11 @@ ensureReplyAutoAlarm();
 
 const replyNote = (text) => chrome.storage.local.set({ [REPLY_AUTO_LAST_KEY]: { at: Date.now(), message: text } });
 const releaseReplyScan = () => api("/gem/representation-results/", {
-  method: "POST", body: JSON.stringify({ action: "reply_scan_release" }),
+  method: "POST", body: JSON.stringify({ action: "reply_scan_release", status: true }),
 }).catch(() => {});
 
-async function autoRepresentationReplies() {
+// now: Check Replies Now in the popup, which does not wait for the hour.
+async function autoRepresentationReplies(now = false) {
   await recoverAcxxelSession();
   if (!(await settings()).token) return replyNote("Skipped: Acxxel is not logged in in this Chrome.");
   const { [REPLY_STATE_KEY]: current } = await chrome.storage.local.get(REPLY_STATE_KEY);
@@ -618,7 +619,7 @@ async function autoRepresentationReplies() {
   const setState = (status, text) => chrome.storage.local.set({ [REPLY_STATE_KEY]: { status, message: text, updatedAt: Date.now() } });
   // The server gives the bids to one computer an hour; an empty list means
   // nothing waits, or another computer has this hour's scan.
-  const { bid_numbers: bidNumbers = [], taken = false } = await api("/gem/representation-results/?reply_pending=1&auto=1");
+  const { bid_numbers: bidNumbers = [], taken = false } = await api(`/gem/representation-results/?reply_pending=1&auto=1&status=1${now ? "&now=1" : ""}`);
   if (!bidNumbers.length) {
     return replyNote(taken ? "Another computer is scanning replies this hour." : "No filed bid is waiting for a reply.");
   }
@@ -1086,6 +1087,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         rejected: result.rejected || 0,
         rejections: result.rejections || [],
       };
+    }
+    if (message.type === "CHECK_REPLIES_NOW") {
+      // Runs on by itself; the popup follows the saved state.
+      autoRepresentationReplies(true).catch((error) => replyNote(`Not run: ${error.message}`));
+      return { ok: true };
     }
     if (message.type === "CLAIM_REPLY_JOB") {
       // The hidden All Bids page asks for its bids; each job is handed out once.

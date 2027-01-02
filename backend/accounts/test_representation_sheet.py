@@ -223,6 +223,19 @@ class ReplyScanLeaseTests(SimpleTestCase):
         self.views.release_reply_scan()
         self.assertEqual(self.views.take_reply_scan(["GEM/2026/B/1"], now=1001), (["GEM/2026/B/1"], False))
 
+    def test_an_older_extension_never_blocks_the_cancel_check(self):
+        take, bids = self.views.take_reply_scan, ["GEM/2026/B/1"]
+        now = time.time()
+        self.assertEqual(take(bids, now=now), (bids, False))
+        self.assertEqual(take(bids, now=now + 60, reads_status=True), (bids, False))
+        self.assertEqual(take(bids, now=now + 120, reads_status=True), ([], True))
+        self.assertEqual(take(bids, now=now + 120), ([], True))
+        self.views.release_reply_scan()
+        self.assertEqual(take(bids, now=now + 180, reads_status=True), ([], True))
+        self.assertEqual(take(bids, now=now + 180, reads_status=True, force=True), (bids, False))
+        self.views.release_reply_scan(reads_status=True)
+        self.assertEqual(take(bids, now=now + 240, reads_status=True), (bids, False))
+
     def test_a_user_may_only_make_the_reply_scan_calls(self):
         from django.test import RequestFactory
         allowed = self.views._reply_scan_request

@@ -31,6 +31,17 @@
     <p id="opportunity-state" class="sync-state"></p>
   </section>
   <section class="sync-section">
+    <strong>Representation Replies</strong>
+    <ul class="uses">
+      <li><b>Check Replies Now</b> – reads the published replies of the bids marked "For Representation", and whether GeM cancelled or extended them. Runs by itself every hour; GeM must be logged out in this Chrome. No tab opens.</li>
+    </ul>
+    <div class="button-row">
+      <button id="replies-now" type="button">Check Replies Now</button>
+      <button id="replies-copy" type="button" class="secondary">Copy status</button>
+    </div>
+    <p id="replies-state" class="sync-state" role="status"></p>
+  </section>
+  <section class="sync-section">
     <strong>Awarded Bid/RA Ranking</strong>
     <ul class="uses">
       <li><b>Scan All Awarded Bid/RA Results</b> – saves every seller's rank and price (L1, L2…) of awarded bids to Financial Rankings.</li>
@@ -68,4 +79,4 @@
     <p id="product-state" class="sync-state" role="status"></p>
   </section>
   <p id="message"></p>
-</main><script src="../popup.js"></script><script src="financial-ranking-popup.js"></script><script src="product-scan-popup.js"></script></body></html>
+</main><script src="../popup.js"></script><script src="financial-ranking-popup.js"></script><script src="product-scan-popup.js"></script><script src="reply-scan-popup.js"></script></body></html>

@@ -45,5 +45,11 @@ class EndedRepresentationStaysTests(TransactionTestCase):
         self.bid("ENDED NEVER MARKED", -5, marked=False)
         self.bid("ENDED CANCELLED", -5, status="skipped")
         self.bid("ENDED OTHER USER", -5, user=other)
-        self.assertEqual(self.page({"representation": "1"}), ["ENDED WAITING", "OPEN WAITING", "REPLIED AFTER END"])
+        self.assertEqual(self.page({"representation": "1"}), ["ENDED WAITING", "OPEN WAITING", "REPLIED AFTER END", "REPLIED BEFORE END"])
         self.assertEqual(self.page({}), ["OPEN REPLIED"])
+        self.assertEqual([row.opportunity.bid_no for row in GemAssignments.missed_assignments()], ["ENDED NEVER MARKED"])
+
+    def test_replied_and_participated_bid_does_not_come_back(self):
+        self.bid("PARTICIPATED", -5, returned=-8, status="participated")
+        self.assertEqual(self.page({"representation": "1"}), [])
+        self.assertEqual(GemAssignments.missed_assignments(), [])

@@ -420,7 +420,9 @@
   // Of the bids Ongoing has "No data found" for, the ones GeM lists under
   // "Cancelled Bids/RA": certain, also after the End Date. Run after every
   // other bid, so the changed filter never touches the reply reading.
-  async function cancelledOnGem(bidNumbers, step, stopped) {
+  // checked(bidNo, isCancelled) is called after each bid, so a page reload
+  // loses none. Returns why the check could not run, or "".
+  async function cancelledOnGem(bidNumbers, step, stopped, checked) {
     const CANCELLED = /^cancelled\s+bids?\s*\/\s*ras?$/i;
     const ONGOING = /^ongoing\s+bids?\s*\/\s*ras?$/i;
     const setFilter = async (pattern, on) => {
@@ -428,11 +430,12 @@
       if (box && box.checked !== on) { box.click(); await sleep(2000); }
       return statusFilter(pattern)?.checked === on;
     };
-    const listed = [];
-    if (!statusFilter(CANCELLED) || !(await setFilter(CANCELLED, true))) return listed;
+    if (!(await waitFor(() => statusFilter(CANCELLED), 10000))) return "GeM's Cancelled Bids/RA filter was not on the page";
+    if (!(await setFilter(CANCELLED, true))) return "GeM's Cancelled Bids/RA filter could not be selected";
     await setFilter(ONGOING, false);
     for (const bidNo of bidNumbers) {
-      if (await stopped() || !statusFilter(CANCELLED)?.checked) break;
+      if (await stopped()) break;
+      if (!statusFilter(CANCELLED)?.checked && !(await setFilter(CANCELLED, true))) return "GeM's Cancelled Bids/RA filter was lost";
       await step(bidNo);
       await closeModals();
       if (!bidCard(bidNo)) {
@@ -446,11 +449,11 @@
         const card = bidCard(bidNo);
         return Boolean(card) && /status\s*:?\s*bid\s+cancell?ed/i.test(card.innerText || card.textContent);
       };
-      if (await waitFor(isCancelled, 2000) && statusFilter(CANCELLED)?.checked) listed.push(bidNo);
+      await checked(bidNo, Boolean(await waitFor(isCancelled, 2000) && statusFilter(CANCELLED)?.checked));
     }
     await setFilter(ONGOING, true);
     await setFilter(CANCELLED, false);
-    return listed;
+    return "";
   }
 
   async function readReplies(bidNo, step, seen) {
@@ -585,29 +588,37 @@
 
   async function run(bidNumbers, resume = null) {
     // missing: bids GeM has "No data found" for, sent at the end of the scan.
-    const counts = { checked: 0, saved: 0, linked: 0, found: 0, extended: 0, cancelled: 0, missing: [], ...(resume?.counts || {}) };
-    // Whether a bid is on GeM and its End Date. Never stops the reply scan: a
-    // server not updated yet refuses it.
+    const counts = { checked: 0, saved: 0, linked: 0, found: 0, extended: 0, cancelled: 0, missing: [], unseen: [], statusError: "", ...(resume?.counts || {}) };
+    // Whether a bid is on GeM and its End Date. Never stops the reply scan; a
+    // server that refuses it is named at the end.
     const saveStatus = async (bids) => {
-      const response = await chrome.runtime.sendMessage({ type: "SAVE_GEM_BID_STATUS", bids }).catch(() => null);
+      const response = await chrome.runtime.sendMessage({ type: "SAVE_GEM_BID_STATUS", bids }).catch((error) => ({ error: error.message }));
+      if (!response?.ok) counts.statusError = response?.error || "no response";
       counts.extended += response?.extended?.length || 0;
       counts.cancelled += response?.cancelled?.length || 0;
     };
     const problems = resume?.problems || [];
     const total = resume?.total || bidNumbers.length;
     let pending = [...bidNumbers];
+    // Bids still to look up under Cancelled Bids/RA; null before that step.
+    let cancelPending = resume?.cancelPending || null;
+    const currentBid = () => pending[0] || cancelPending?.[0] || "";
     const startedAt = Date.now();
     let checkedNow = 0;
     // Reloads met on the current bid; one that keeps reloading the page is skipped.
-    let resumes = resume && resume.resumeBid === pending[0] ? Number(resume.resumes || 0) + 1 : resume ? 1 : 0;
+    let resumes = resume && resume.resumeBid === currentBid() ? Number(resume.resumes || 0) + 1 : resume ? 1 : 0;
     const report = (status, message) => chrome.storage.local.set({ [STATE_KEY]: {
-      status, message, total, ...counts, counts, problems, pending,
-      resumeBid: pending[0] || "", resumes, updatedAt: Date.now(),
+      status, message, total, ...counts, counts, problems, pending, cancelPending,
+      resumeBid: currentBid(), resumes, updatedAt: Date.now(),
     } });
     if (resumes > 2 && pending.length) {
       problems.push({ bidNo: pending[0], reason: "GeM page kept reloading on this bid; skipped" });
       counts.checked += 1;
       pending = pending.slice(1);
+      resumes = 0;
+    } else if (resumes > 2 && cancelPending?.length) {
+      problems.push({ bidNo: cancelPending[0], reason: "GeM page kept reloading in Cancelled Bids; skipped" });
+      cancelPending = cancelPending.slice(1);
       resumes = 0;
     }
     // failed: the scan did not get through, so the server may hand it to
@@ -641,6 +652,7 @@
         if (result.outcome === "timeout") await closeModals();
         let outcome = result.outcome;
         if (outcome === "not_on_gem") counts.missing = [...new Set([...counts.missing, bidNo])];
+        if (outcome === "not_found") counts.unseen = [...new Set([...counts.unseen, bidNo])];
         if (seen.found) await saveStatus([{ bid_no: bidNo, found: true, end_date: seen.endDate || "" }]);
         if (!["not_found", "not_on_gem"].includes(outcome)) counts.found += 1;
         if (!["not_found", "not_on_gem", "no_link"].includes(outcome)) counts.linked += 1;
@@ -669,23 +681,39 @@
       }
       // "No data found" counts only when this scan did find other bids: with
       // none found, GeM's search itself may be down.
-      if (counts.found && counts.missing.length) {
-        await saveStatus(counts.missing.map((bidNo) => ({ bid_no: bidNo, found: false })));
+      if (!cancelPending) {
+        if (counts.found && counts.missing.length) {
+          await saveStatus(counts.missing.map((bidNo) => ({ bid_no: bidNo, found: false })));
+        }
+        // A bid that only did not show up (no "No data found") is looked up
+        // too: the Cancelled list itself is the proof.
+        cancelPending = [...counts.missing, ...(counts.found ? counts.unseen : [])];
+        await report("running", `Checking ${cancelPending.length} bids in GeM's Cancelled Bids...`);
       }
-      if (counts.missing.length) {
-        const cancelled = await cancelledOnGem(
-          counts.missing,
+      let cancelNote = "";
+      if (cancelPending.length) {
+        cancelNote = await cancelledOnGem(
+          [...cancelPending],
           (bidNo) => report("running", `Checking ${bidNo} in GeM's Cancelled Bids...`),
           async () => Boolean((await chrome.storage.local.get(STOP_KEY))[STOP_KEY]),
-        ).catch(() => []);
-        if (cancelled.length) await saveStatus(cancelled.map((bidNo) => ({ bid_no: bidNo, found: false, cancelled: true })));
+          async (bidNo, isCancelled) => {
+            if (isCancelled) await saveStatus([{ bid_no: bidNo, found: false, cancelled: true }]);
+            cancelPending = cancelPending.filter((item) => item !== bidNo);
+            resumes = 0;
+            await report("running", `Checked ${bidNo} in GeM's Cancelled Bids.`);
+          },
+        ).catch((error) => error.message || "it stopped");
       }
+      const notes = [
+        cancelNote && ` Cancelled bids not checked: ${cancelNote}.`,
+        counts.statusError && ` Acxxel did not save the bid status: ${counts.statusError}.`,
+      ].filter(Boolean).join("");
       // Every found bid without the link usually means GeM is showing the
       // logged-in view of All Bids.
       const hint = counts.found && !counts.linked
         ? " No bid showed View Representation: log out of GeM, or run this from a Chrome profile not logged in to GeM."
         : "";
-      await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved; ${counts.extended} extended, ${counts.cancelled} cancelled on GeM.${hint}`);
+      await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved; ${counts.extended} extended, ${counts.cancelled} cancelled on GeM.${notes}${hint}`);
       finish(Boolean(hint));
     } catch (error) {
       // A tab stays open so the page can be looked at; the hidden page closes.
@@ -723,7 +751,7 @@
     }
     const { [STATE_KEY]: state } = await chrome.storage.local.get(STATE_KEY);
     const fresh = state?.status === "running" && Date.now() - Number(state.updatedAt || 0) < RESUME_WITHIN_MS;
-    if (!fresh || !Array.isArray(state.pending) || !state.pending.length) {
+    if (!fresh || !Array.isArray(state.pending) || !(state.pending.length || state.cancelPending)) {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
       return;
     }
