@@ -33,10 +33,11 @@
   <section class="sync-section">
     <strong>Representation Replies</strong>
     <ul class="uses">
-      <li><b>Check Replies Now</b> – reads the published replies of the bids marked "For Representation", and whether GeM cancelled or extended them. Runs by itself every hour; GeM must be logged out in this Chrome. No tab opens.</li>
+      <li><b>Check Replies Now</b> – reads the published replies of the bids marked "For Representation", and whether GeM cancelled or extended them. Runs by itself every hour; GeM must be logged out in this Chrome. No tab opens, so refreshing a page does not stop it: use <b>Stop</b>, and the next scan does the bids left.</li>
     </ul>
     <div class="button-row">
       <button id="replies-now" type="button">Check Replies Now</button>
+      <button id="replies-stop" type="button" class="secondary" disabled>Stop</button>
       <button id="replies-copy" type="button" class="secondary">Copy status</button>
     </div>
     <p id="replies-state" class="sync-state" role="status"></p>

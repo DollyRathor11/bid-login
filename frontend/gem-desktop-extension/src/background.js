@@ -548,6 +548,8 @@ async function startJob(jobId, product) {
 const GEM_ALL_BIDS_URL = "https://bidplus.gem.gov.in/all-bids";
 const REPLY_STATE_KEY = "gemRepresentationReplySync";
 const REPLY_JOB_KEY = "gemRepresentationReplyJob";
+// Set by Stop in the popup; the scan ends after the bid it is on.
+const REPLY_STOP_KEY = "gemRepresentationReplyStop";
 const REPLY_AUTO_ALARM = "acxxel-representation-replies";
 const REPLY_AUTO_LAST_KEY = "gemRepresentationReplyAutoLast";
 const REPLY_AUTO_MINUTES = 60;
@@ -616,6 +618,7 @@ async function autoRepresentationReplies(now = false) {
     return replyNote("Skipped: the previous scan is still running.");
   }
   await closeReplyDocument();  // one left by a run that stopped
+  await chrome.storage.local.remove(REPLY_STOP_KEY);
   const setState = (status, text) => chrome.storage.local.set({ [REPLY_STATE_KEY]: { status, message: text, updatedAt: Date.now() } });
   // The server gives the bids to one computer an hour; an empty list means
   // nothing waits, or another computer has this hour's scan.
@@ -625,19 +628,23 @@ async function autoRepresentationReplies(now = false) {
   }
   await setState("starting", `Opening GeM All Bids (hidden) for ${bidNumbers.length} bids...`);
   await chrome.storage.local.set({ [REPLY_JOB_KEY]: { bidNumbers, createdAt: Date.now() } });
-  try {
-    await allowGemInOffscreenFrame();
-    await chrome.offscreen.createDocument({
-      url: REPLY_OFFSCREEN_URL,
-      reasons: [chrome.offscreen.Reason?.IFRAME_SCRIPTING || "IFRAME_SCRIPTING"],
-      justification: "Reads the replies GeM published on its public All Bids page without opening a tab.",
-    });
-  } catch (error) {
+  await allowGemInOffscreenFrame();
+  // Not awaited: it settles only once GeM has loaded, and a GeM that never
+  // answers would leave the scan on "Opening..." for good.
+  let loaded = false;
+  let openError = "";
+  chrome.offscreen.createDocument({
+    url: REPLY_OFFSCREEN_URL,
+    reasons: [chrome.offscreen.Reason?.IFRAME_SCRIPTING || "IFRAME_SCRIPTING"],
+    justification: "Reads the replies GeM published on its public All Bids page without opening a tab.",
+  }).then(() => { loaded = true; }, (error) => { openError = error.message || "unknown error"; });
+  const giveUp = async (status, text) => {
     await chrome.storage.local.remove(REPLY_JOB_KEY);
-    await setState("failed", `The hidden GeM page could not be opened: ${error.message}`);
+    await closeReplyDocument();
+    await setState(status, text);
     await releaseReplyScan();
-    return replyNote(`Not run: ${error.message}`);
-  }
+    return replyNote(text);
+  };
   // The All Bids page in the hidden document claims the job (CLAIM_REPLY_JOB).
   const end = Date.now() + REPLY_CLAIM_MS;
   while (Date.now() < end) {
@@ -645,12 +652,12 @@ async function autoRepresentationReplies(now = false) {
     if (!(await chrome.storage.local.get(REPLY_JOB_KEY))[REPLY_JOB_KEY]) {
       return replyNote(`Scanning ${bidNumbers.length} bids in the background.`);
     }
+    if (openError) return giveUp("failed", `The hidden GeM page could not be opened: ${openError}`);
+    if ((await chrome.storage.local.get(REPLY_STOP_KEY))[REPLY_STOP_KEY]) return giveUp("stopped", "Stopped before GeM All Bids opened.");
   }
-  await chrome.storage.local.remove(REPLY_JOB_KEY);
-  await closeReplyDocument();
-  await setState("failed", "GeM All Bids did not open here (GeM may be logged in on this Chrome).");
-  await releaseReplyScan();
-  return replyNote("Skipped: GeM All Bids did not open here (GeM may be logged in on this Chrome).");
+  return giveUp("failed", loaded
+    ? "GeM opened without its All Bids search (GeM may be logged in on this Chrome, or is refusing the page). Try again later."
+    : "GeM did not answer: All Bids did not load in 90 seconds. Try again later.");
 }
 
 chrome.alarms.onAlarm.addListener((alarm) => {

@@ -608,6 +608,8 @@
       counts.extended += response?.extended?.length || 0;
       counts.cancelled += response?.cancelled?.length || 0;
     };
+    // Stop in the popup.
+    const stopRequested = async () => Boolean((await chrome.storage.local.get(STOP_KEY))[STOP_KEY]);
     const problems = resume?.problems || [];
     const total = resume?.total || bidNumbers.length;
     let pending = [...bidNumbers];
@@ -652,18 +654,27 @@
     // The reloaded page carries on from the saved state (only the hidden page:
     // a reload of a tab is the user's and stops the scan).
     const reopen = async () => { location.reload(); await sleep(30000); };
+    const leftCount = () => new Set([...pending, ...cancelPending]).size;
+    const stopScan = async () => {
+      await saveMissing();
+      await report("stopped", `Stopped after ${counts.checked} of ${total} bids; the next scan does the other ${leftCount()}. ${totals()}`);
+      finish();
+    };
     const silentPage = async () => {
       const wait = SILENT_WAITS_MS[counts.silent];
       if (FRAMED && wait) {
         counts.silent += 1;
         await report("running", `GeM stopped answering at ${currentBid()}; trying again in ${wait / 1000}s...`);
-        await sleep(wait);
+        for (const end = Date.now() + wait; Date.now() < end;) {
+          await sleep(1000);
+          if (await stopRequested()) { await stopScan(); return; }
+        }
         await report("running", `Opening GeM All Bids again for ${currentBid()}...`);
         await reopen();
         return;
       }
       await saveMissing();
-      await report("stopped", `GeM stopped answering after ${counts.checked} of ${total} bids; the next scan does the other ${new Set([...cancelPending, ...pending]).size}. ${totals()}`);
+      await report("stopped", `GeM stopped answering after ${counts.checked} of ${total} bids; the next scan does the other ${leftCount()}. ${totals()}`);
       finish();
     };
     // Second part of the scan. True when GeM went silent and the scan leaves
@@ -672,7 +683,7 @@
       const result = await cancelledOnGem(
         [...cancelPending],
         (bidNo) => report("running", `Replies read. Checking ${bidNo} in GeM's Cancelled Bids (${cancelPending.length} left)...`),
-        async () => Boolean((await chrome.storage.local.get(STOP_KEY))[STOP_KEY]),
+        stopRequested,
         async (bidNo, isCancelled) => {
           if (isCancelled) await saveStatus([{ bid_no: bidNo, found: false, cancelled: true }]);
           cancelPending = cancelPending.filter((item) => item !== bidNo);
@@ -690,11 +701,7 @@
       if (!resume) await report("running", "Waiting for GeM All Bids...");
       await waitFor(searchBox, 15000);
       while (pending.length || cancelPending.length) {
-        if ((await chrome.storage.local.get(STOP_KEY))[STOP_KEY]) {
-          await report("stopped", `Stopped after ${counts.checked} of ${total} bids. Replies already read are saved.`);
-          finish();
-          return;
-        }
+        if (await stopRequested()) { await stopScan(); return; }
         if (!pending.length) {
           if (await checkCancelled()) return;
           continue;
