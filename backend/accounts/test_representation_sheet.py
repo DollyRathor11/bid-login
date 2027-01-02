@@ -236,6 +236,18 @@ class ReplyScanLeaseTests(SimpleTestCase):
         self.views.release_reply_scan(reads_status=True)
         self.assertEqual(take(bids, now=now + 240, reads_status=True), (bids, False))
 
+    def test_next_scan_does_only_the_bids_not_reached(self):
+        bids = ["GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3"]
+        self.views.take_reply_scan(bids, now=1000, reads_status=True)
+        self.views.save_reply_scan_left(["gem/2026/b/3", "GEM/2026/B/9", "GEM/2026/B/1"])
+        self.assertEqual(self.views.take_reply_scan(bids, now=1001, reads_status=True), ([], True))
+        self.assertEqual(self.views.take_reply_scan(bids, now=9000, reads_status=True),
+                         (["GEM/2026/B/3", "GEM/2026/B/1"], False))
+        # An older extension never reports what it left, so it gets every bid.
+        self.assertEqual(self.views.take_reply_scan(bids, now=18000), (bids, False))
+        self.views.save_reply_scan_left([])
+        self.assertEqual(self.views.take_reply_scan(bids, now=19000, reads_status=True), (bids, False))
+
     def test_a_user_may_only_make_the_reply_scan_calls(self):
         from django.test import RequestFactory
         allowed = self.views._reply_scan_request
@@ -246,6 +258,7 @@ class ReplyScanLeaseTests(SimpleTestCase):
         post = lambda body: factory.post("/x/", json.dumps(body), content_type="application/json")
         self.assertTrue(allowed(post({"action": "published_replies", "results": []})))
         self.assertTrue(allowed(post({"action": "reply_scan_release"})))
+        self.assertTrue(allowed(post({"action": "reply_scan_left", "bid_numbers": []})))
         self.assertFalse(allowed(post({"results": []})))
         self.assertFalse(allowed(factory.delete("/x/")))
 

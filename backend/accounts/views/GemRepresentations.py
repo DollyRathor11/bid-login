@@ -28,13 +28,15 @@ REPLY_SCAN_LEASE_FILE = os.path.join(tempfile.gettempdir(), "representation_repl
 
 def _leases():
     """{"until": any computer's scan, "status_until": a scan that also reads
-    whether the bids were cancelled or extended}."""
+    whether the bids were cancelled or extended, "left": bids the last scan
+    did not reach}."""
     try:
         with open(REPLY_SCAN_LEASE_FILE, encoding="utf-8") as handle:
             saved = json.load(handle)
-        return {key: float(saved.get(key, 0)) for key in ("until", "status_until")}
+        return {**{key: float(saved.get(key, 0)) for key in ("until", "status_until")},
+                "left": [str(item) for item in saved.get("left") or []]}
     except (OSError, ValueError, TypeError, AttributeError):
-        return {"until": 0.0, "status_until": 0.0}
+        return {"until": 0.0, "status_until": 0.0, "left": []}
 
 
 def _set_leases(**changes):
@@ -58,7 +60,18 @@ def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False):
         return [], True
     until = now + REPLY_SCAN_LEASE_SECONDS
     _set_leases(until=until, **({"status_until": until} if reads_status else {}))
-    return bid_numbers, False
+    if not reads_status:
+        return bid_numbers, False
+    # Only the bids an unfinished scan left, in its order, so it gets to its
+    # end, where the missing bids are looked up under Cancelled Bids/RA.
+    by_key = {bid_no.strip().upper(): bid_no for bid_no in bid_numbers}
+    return [by_key[key] for key in _leases()["left"] if key in by_key] or bid_numbers, False
+
+
+def save_reply_scan_left(bid_numbers):
+    """GeM can stop answering midway: the next scan does these bids."""
+    rows = bid_numbers if isinstance(bid_numbers, list) else []
+    _set_leases(left=[str(item).strip().upper() for item in rows[:2000]])
 
 
 def release_reply_scan(reads_status=False):
@@ -79,7 +92,7 @@ def _reply_scan_request(request):
         body = json.loads(request.body or "{}")
     except (TypeError, ValueError):
         return False
-    return isinstance(body, dict) and body.get("action") in ("published_replies", "bid_status", "reply_scan_release")
+    return isinstance(body, dict) and body.get("action") in ("published_replies", "bid_status", "reply_scan_release", "reply_scan_left")
 
 
 # A bid is deleted from the representation list once its GeM End Date has
@@ -347,6 +360,10 @@ def gem_representation_results(request):
     if isinstance(body, dict) and body.get("action") == "reply_scan_release":
         release_reply_scan(reads_status=bool(body.get("status")))
         return JsonResponse({"released": True})
+
+    if isinstance(body, dict) and body.get("action") == "reply_scan_left":
+        save_reply_scan_left(body.get("bid_numbers"))
+        return JsonResponse({"saved": True})
 
     if isinstance(body, dict) and body.get("action") == "bid_status":
         return JsonResponse(save_bid_statuses(body.get("bids", [])))

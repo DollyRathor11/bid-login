@@ -1116,6 +1116,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     if (message.type === "GEM_REPRESENTATION_REPLIES_DONE") {
       if (!sender.tab) await closeReplyDocument();
+      // The next scan does the bids this one did not reach.
+      if (Array.isArray(message.left)) {
+        await api("/gem/representation-results/", {
+          method: "POST", body: JSON.stringify({ action: "reply_scan_left", bid_numbers: message.left }),
+        }).catch(() => {});
+      }
       if (message.failed) await releaseReplyScan();
       return { ok: true };
     }
