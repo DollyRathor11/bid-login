@@ -236,20 +236,29 @@ class ReplyScanLeaseTests(SimpleTestCase):
         self.views.release_reply_scan(reads_status=True)
         self.assertEqual(take(bids, now=now + 240, reads_status=True), (bids, False))
 
-    def test_next_scan_does_only_the_bids_not_reached(self):
+    def test_every_scan_has_every_bid_the_ones_not_reached_early(self):
         bids = ["GEM/2026/B/1", "GEM/2026/B/2", "GEM/2026/B/3"]
         self.views.take_reply_scan(bids, now=1000, reads_status=True)
         self.views.save_reply_scan_left(["gem/2026/b/3", "GEM/2026/B/9", "GEM/2026/B/1"])
         self.assertEqual(self.views.take_reply_scan(bids, now=1001, reads_status=True), ([], True))
         self.assertEqual(self.views.take_reply_scan(bids, now=9000, reads_status=True),
-                         (["GEM/2026/B/1", "GEM/2026/B/3"], False))
-        # A bid about to end is read again each time, in its place.
+                         (["GEM/2026/B/1", "GEM/2026/B/3", "GEM/2026/B/2"], False))
+        # A bid about to end is always first.
         self.assertEqual(self.views.take_reply_scan(bids, now=13000, reads_status=True, soon={"GEM/2026/B/2"}),
-                         (bids, False))
+                         (["GEM/2026/B/2", "GEM/2026/B/1", "GEM/2026/B/3"], False))
         # An older extension never reports what it left, so it gets every bid.
         self.assertEqual(self.views.take_reply_scan(bids, now=18000), (bids, False))
         self.views.save_reply_scan_left([])
         self.assertEqual(self.views.take_reply_scan(bids, now=19000, reads_status=True), (bids, False))
+
+    def test_a_long_scan_keeps_its_turn_while_it_saves(self):
+        take, bids, minute = self.views.take_reply_scan, ["GEM/2026/B/1"], 60
+        self.views.keep_reply_scan(now=1000)
+        self.assertEqual(take(bids, now=1000, reads_status=True), (bids, False))
+        for at in (20, 50, 60, 70):
+            self.views.keep_reply_scan(now=1000 + at * minute)
+        self.assertEqual(take(bids, now=1000 + 84 * minute, reads_status=True), ([], True))
+        self.assertEqual(take(bids, now=1000 + 86 * minute, reads_status=True), (bids, False))
 
     def test_a_user_may_only_make_the_reply_scan_calls(self):
         from django.test import RequestFactory

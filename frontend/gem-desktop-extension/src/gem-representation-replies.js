@@ -595,13 +595,14 @@
   const RUN_MARK = "acxxelReplyRun";
   const RESUME_WITHIN_MS = 180000;
   // GeM stopped answering: wait, open the page again and repeat the same bid.
-  // Still silent after these waits, the scan ends and the next one starts with
-  // the bids left.
-  const SILENT_WAITS_MS = [20000, 60000];
+  // Still silent after these waits, the scan ends and is tried again later.
+  const SILENT_WAITS_MS = [20000, 60000, 180000, 300000, 600000];
+  // This many bids without View Representation: GeM shows its logged-in view.
+  const LOGGED_IN_AFTER = 5;
 
-  async function run(bidNumbers, resume = null) {
-    // missing: bids GeM has "No data found" for, sent at the end of the scan.
-    const counts = { checked: 0, saved: 0, linked: 0, found: 0, extended: 0, cancelled: 0, missing: [], silent: 0, cancelNote: "", statusError: "", ...(resume?.counts || {}) };
+  async function run(bidNumbers, resume = null, separate = false) {
+    // separate: the hidden page already has its own logged-out GeM session.
+    const counts = { checked: 0, saved: 0, linked: 0, found: 0, extended: 0, cancelled: 0, separate, silent: 0, cancelNote: "", statusError: "", ...(resume?.counts || {}) };
     // Whether a bid is on GeM and its End Date. Never stops the reply scan; a
     // server that refuses it is named at the end.
     const saveStatus = async (bids) => {
@@ -638,9 +639,9 @@
     }
     // failed: the scan did not get through, so the server may hand it to
     // another computer.
-    const finish = (failed = false) => {
+    const finish = (failed = false, openSeparate = false) => {
       try { sessionStorage.removeItem(RUN_MARK); } catch { /* storage blocked */ }
-      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE", failed, left: [...new Set([...cancelPending, ...pending])] }).catch(() => {});
+      chrome.runtime.sendMessage({ type: "GEM_REPRESENTATION_REPLIES_DONE", failed, openSeparate, left: [...new Set([...cancelPending, ...pending])] }).catch(() => {});
     };
     try { sessionStorage.setItem(RUN_MARK, "1"); } catch { /* storage blocked */ }
     const endNotes = () => [
@@ -648,11 +649,6 @@
       counts.statusError && ` Acxxel did not save the bid status: ${counts.statusError}.`,
     ].filter(Boolean).join("");
     const totals = () => `${counts.saved} replies saved; ${counts.extended} extended, ${counts.cancelled} cancelled on GeM.${endNotes()}`;
-    // "No data found" counts only when this scan did find other bids: with
-    // none found, GeM's search itself may be down.
-    const saveMissing = async () => {
-      if (counts.found && counts.missing.length) await saveStatus(counts.missing.map((bidNo) => ({ bid_no: bidNo, found: false })));
-    };
     // The reloaded page carries on from the saved state (only the hidden page:
     // a reload of a tab is the user's and stops the scan).
     const reopen = async () => {
@@ -661,26 +657,31 @@
     };
     const leftCount = () => new Set([...pending, ...cancelPending]).size;
     const stopScan = async () => {
-      await saveMissing();
-      await report("stopped", `Stopped after ${counts.checked} of ${total} bids; the next scan does the other ${leftCount()}. ${totals()}`);
+      await report("stopped", `Stopped after ${counts.checked} of ${total} bids (${leftCount()} left). ${totals()}`);
       finish();
     };
     const silentPage = async () => {
       const wait = SILENT_WAITS_MS[counts.silent];
       if (FRAMED && wait) {
         counts.silent += 1;
-        await report("running", `GeM stopped answering at ${currentBid()}; trying again in ${wait / 1000}s...`);
+        let reported = 0;
         for (const end = Date.now() + wait; Date.now() < end;) {
+          // Saved again and again, so a long wait is not taken for a dead scan.
+          if (Date.now() - reported > 30000) {
+            reported = Date.now();
+            await report("running", `GeM stopped answering at ${currentBid()} (${counts.checked} of ${total} bids done); trying again in ${Math.ceil((end - Date.now()) / 1000)}s...`);
+          }
           await sleep(1000);
           if (await stopRequested()) { await stopScan(); return; }
         }
+        // Our own reload: it never counts towards skipping the bid.
+        resumes = -1;
         await report("running", `Opening GeM All Bids again for ${currentBid()}...`);
         await reopen();
         return;
       }
-      await saveMissing();
-      await report("stopped", `GeM stopped answering after ${counts.checked} of ${total} bids; the next scan does the other ${leftCount()}. ${totals()}`);
-      finish();
+      await report("stopped", `GeM stopped answering after ${counts.checked} of ${total} bids; it is tried again by itself in 15 minutes. ${totals()}`);
+      finish(true);
     };
     // True when the scan must leave this page (GeM silent, filter not back).
     const checkCancelled = async () => {
@@ -689,7 +690,7 @@
         (bidNo) => report("running", `Checking ${bidNo} in GeM's Cancelled Bids (${counts.checked} of ${total} bids done)...`),
         stopRequested,
         async (bidNo, isCancelled) => {
-          if (isCancelled) await saveStatus([{ bid_no: bidNo, found: false, cancelled: true }]);
+          await saveStatus([{ bid_no: bidNo, found: false, cancelled: isCancelled }]);
           const note = problems.findLast((item) => item.bidNo === bidNo);
           if (note) note.reason = isCancelled ? "CANCELLED on GeM" : "not in Ongoing Bids nor in Cancelled Bids: ended";
           cancelPending = cancelPending.filter((item) => item !== bidNo);
@@ -732,10 +733,14 @@
         let outcome = result.outcome;
         if (outcome === "silent") { await silentPage(); return; }
         counts.silent = 0;
-        if (outcome === "not_on_gem") counts.missing = [...new Set([...counts.missing, bidNo])];
         if (seen.found) await saveStatus([{ bid_no: bidNo, found: true, end_date: seen.endDate || "" }]);
         if (!["not_found", "not_on_gem"].includes(outcome)) counts.found += 1;
         if (!["not_found", "not_on_gem", "no_link"].includes(outcome)) counts.linked += 1;
+        if (FRAMED && !counts.separate && !counts.linked && counts.found >= LOGGED_IN_AFTER) {
+          await report("stopped", "GeM is logged in on this Chrome; opening All Bids separately, logged out...");
+          finish(false, true);
+          return;
+        }
         if (outcome === "read") {
           const response = await chrome.runtime.sendMessage({
             type: "SAVE_GEM_REPRESENTATION_REPLIES",
@@ -760,7 +765,6 @@
         await report("running", `Checked ${bidNo} (${counts.checked} of ${total}, about ${perBid}s per bid).`);
         await sleep(300);
       }
-      await saveMissing();
       // Every found bid without the link usually means GeM is showing the
       // logged-in view of All Bids.
       const hint = counts.found && !counts.linked
@@ -823,6 +827,6 @@
     const bidNumbers = response?.bidNumbers || [];
     if (!bidNumbers.length || running) return;
     running = true;
-    run(bidNumbers);
+    run(bidNumbers, null, Boolean(response.separate));
   })();
 })();

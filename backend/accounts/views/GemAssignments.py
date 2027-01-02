@@ -598,7 +598,7 @@ def reply_pending_bid_nos():
 
 def ending_soon_bid_nos(hours=24):
     """Upper case numbers of the running bids whose End Date is this near:
-    every scan reads them, also one that only does what the last one left."""
+    every scan reads them first."""
     now = timezone.now()
     return {number.strip().upper() for number in GemBidOpportunity.objects.filter(
         end_date__gt=now, end_date__lte=now + timedelta(hours=hours)).values_list("bid_no", flat=True)}

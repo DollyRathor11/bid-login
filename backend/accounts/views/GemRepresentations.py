@@ -24,6 +24,8 @@ from .GemResults import _parse_datetime
 # computer that cannot open GeM All Bids gives them back. Kept in a file so
 # every server worker sees it.
 REPLY_SCAN_LEASE_SECONDS = 55 * 60
+# Longer than a scan can go without saving a bid (its longest wait for GeM).
+REPLY_SCAN_KEEP_SECONDS = 15 * 60
 REPLY_SCAN_LEASE_FILE = os.path.join(tempfile.gettempdir(), "representation_reply_scan_lease.json")
 
 
@@ -54,7 +56,7 @@ def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False, soon
     hour's scan. Taken only when there is something to scan. reads_status: an
     extension that also reads cancelled/extended bids; an older one never
     keeps the hour from it. force: Check Replies Now, pressed by a person. bid_numbers are in the
-    order to read them; soon: the ones every scan reads (End Date near)."""
+    order to read them; soon: the ones about to end."""
     now = now or time.time()
     if not bid_numbers:
         return [], False
@@ -64,17 +66,30 @@ def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False, soon
     _set_leases(until=until, **({"status_until": until} if reads_status else {}))
     if not reads_status:
         return bid_numbers, False
-    # After an unfinished scan only the bids it left, so every bid gets its
-    # turn, plus those about to end.
-    key = lambda bid_no: bid_no.strip().upper()
+    # Always every bid, nearest End Date first. After a scan GeM cut off, the
+    # bids it did not reach come right after those about to end: starting over
+    # each time would never reach them.
     left = set(_leases()["left"])
-    if not any(key(bid_no) in left for bid_no in bid_numbers):
-        return bid_numbers, False
-    return [bid_no for bid_no in bid_numbers if key(bid_no) in left or key(bid_no) in soon], False
+
+    def turn(bid_no):
+        key = bid_no.strip().upper()
+        return 0 if not left or key in soon else 1 if key in left else 2
+
+    return sorted(bid_numbers, key=turn), False
+
+
+def keep_reply_scan(now=None):
+    """A scan still saving keeps the hour's turn, however long it takes, so
+    no second computer starts beside it."""
+    now = now or time.time()
+    until = now + REPLY_SCAN_KEEP_SECONDS
+    leases = _leases()
+    if now < leases["status_until"] < until:
+        _set_leases(until=max(until, leases["until"]), status_until=until)
 
 
 def save_reply_scan_left(bid_numbers):
-    """GeM can stop answering midway: the next scan does these bids."""
+    """GeM can stop answering midway: the next scan does these bids early."""
     rows = bid_numbers if isinstance(bid_numbers, list) else []
     _set_leases(left=[str(item).strip().upper() for item in rows[:2000]])
 
@@ -373,6 +388,7 @@ def gem_representation_results(request):
         return JsonResponse({"saved": True})
 
     if isinstance(body, dict) and body.get("action") == "bid_status":
+        keep_reply_scan()
         return JsonResponse(save_bid_statuses(body.get("bids", [])))
 
     if isinstance(body, dict) and body.get("action") == "published_replies":
