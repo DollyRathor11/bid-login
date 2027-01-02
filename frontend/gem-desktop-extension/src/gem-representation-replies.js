@@ -43,7 +43,7 @@
   // The card's current End Date (GeM shows IST), as an ISO date. A corrigendum
   // that extends a bid changes it here; the bid PDF keeps the original date.
   function cardEndDate(value) {
-    const parts = clean(value).match(/\bEnd\s+Date(?:\s*\/?\s*Time)?\s*:?\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?/i);
+    const parts = clean(value).match(/End\s+Date(?:\s*\/?\s*Time)?\s*:?\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?/i);
     if (!parts) return "";
     const [, day, month, year, rawHour, minute, half = ""] = parts;
     const hour = /pm/i.test(half) ? (Number(rawHour) % 12) + 12 : /am/i.test(half) ? Number(rawHour) % 12 : Number(rawHour);
@@ -406,6 +406,53 @@
     .filter((node) => !node.children.length && visible(node) && !node.closest(MODAL_SELECTOR))
     .find((node) => /^no\s+data\s+found\.?$/i.test(nodeText(node))) || null;
 
+  // The public All Bids page's status filters (Ongoing Bids/RA, Bid/RA Status,
+  // Cancelled Bids/RA); the logged-in view has no Cancelled one.
+  function statusFilter(pattern) {
+    for (const box of document.querySelectorAll('input[type="checkbox"], input[type="radio"]')) {
+      const label = box.closest("label") || (box.id && document.querySelector(`label[for="${CSS.escape(box.id)}"]`))
+        || box.nextElementSibling || box.parentElement;
+      if (pattern.test(nodeText(label))) return box;
+    }
+    return null;
+  }
+
+  // Of the bids Ongoing has "No data found" for, the ones GeM lists under
+  // "Cancelled Bids/RA": certain, also after the End Date. Run after every
+  // other bid, so the changed filter never touches the reply reading.
+  async function cancelledOnGem(bidNumbers, step, stopped) {
+    const CANCELLED = /^cancelled\s+bids?\s*\/\s*ras?$/i;
+    const ONGOING = /^ongoing\s+bids?\s*\/\s*ras?$/i;
+    const setFilter = async (pattern, on) => {
+      const box = statusFilter(pattern);
+      if (box && box.checked !== on) { box.click(); await sleep(2000); }
+      return statusFilter(pattern)?.checked === on;
+    };
+    const listed = [];
+    if (!statusFilter(CANCELLED) || !(await setFilter(CANCELLED, true))) return listed;
+    await setFilter(ONGOING, false);
+    for (const bidNo of bidNumbers) {
+      if (await stopped() || !statusFilter(CANCELLED)?.checked) break;
+      await step(bidNo);
+      await closeModals();
+      if (!bidCard(bidNo)) {
+        await searchBid(bidNo);
+        const from = Date.now();
+        // "No data found" may be the previous bid's for a moment.
+        await waitFor(() => bidCard(bidNo) || (Date.now() - from > 6000 && noDataBox()), 12000);
+      }
+      // The card itself says "Status: Bid Cancelled".
+      const isCancelled = () => {
+        const card = bidCard(bidNo);
+        return Boolean(card) && /status\s*:?\s*bid\s+cancell?ed/i.test(card.innerText || card.textContent);
+      };
+      if (await waitFor(isCancelled, 2000) && statusFilter(CANCELLED)?.checked) listed.push(bidNo);
+    }
+    await setFilter(ONGOING, true);
+    await setFilter(CANCELLED, false);
+    return listed;
+  }
+
   async function readReplies(bidNo, step, seen) {
     await closeModals();
     let searched = "";
@@ -424,8 +471,9 @@
       return { outcome: "not_found", detail: pageSummary(bidNo, searched) };
     }
     seen.found = true;
-    await waitFor(() => cardEndDate(nodeText(bidCard(bidNo) || card)), 3000);
-    seen.endDate = cardEndDate(nodeText(bidCard(bidNo) || card));
+    // innerText keeps the lines apart; textContent can glue "AM" to "End Date".
+    const endDate = () => { const now = bidCard(bidNo) || card; return cardEndDate(now.innerText || now.textContent); };
+    seen.endDate = await waitFor(endDate, 3000);
     // GeM's card has "View Corrigendum/Representation"; its popup holds the
     // "View Representation" link that opens the replies. The results can
     // finish rendering a moment after the bid number shows.
@@ -623,6 +671,14 @@
       // none found, GeM's search itself may be down.
       if (counts.found && counts.missing.length) {
         await saveStatus(counts.missing.map((bidNo) => ({ bid_no: bidNo, found: false })));
+      }
+      if (counts.missing.length) {
+        const cancelled = await cancelledOnGem(
+          counts.missing,
+          (bidNo) => report("running", `Checking ${bidNo} in GeM's Cancelled Bids...`),
+          async () => Boolean((await chrome.storage.local.get(STOP_KEY))[STOP_KEY]),
+        ).catch(() => []);
+        if (cancelled.length) await saveStatus(cancelled.map((bidNo) => ({ bid_no: bidNo, found: false, cancelled: true })));
       }
       // Every found bid without the link usually means GeM is showing the
       // logged-in view of All Bids.

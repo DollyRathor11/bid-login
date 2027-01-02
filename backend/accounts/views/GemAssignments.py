@@ -505,6 +505,7 @@ def save_bid_statuses(bids):
     All Bids: {"bid_no", "found", "end_date"} (End Date from the bid's card;
     the PDF keeps the original one after an extension).
 
+    Listed under GeM's "Cancelled Bids/RA" ("cancelled": true): cancelled.
     Found with a later End Date: extended, the new date is saved. Not found
     before its End Date in CANCELLED_AFTER_SCANS scans: cancelled on GeM. After
     the End Date "not found" proves nothing, as GeM's list drops ended bids.
@@ -530,6 +531,11 @@ def save_bid_statuses(bids):
                         extended.append(row.bid_no)
                     row.end_date = end_date
                     GemRepresentationResult.objects.filter(bid_no__iexact=row.bid_no.strip()).update(end_date=end_date)
+            elif item.get("cancelled") is True:
+                if row.gem_cancelled_at:
+                    continue
+                row.gem_cancelled_at, row.gem_missing_scans = now, 0
+                cancelled.append(row.bid_no)
             elif item.get("found") is False and not row.gem_cancelled_at and row.end_date and row.end_date > now:
                 if row.gem_missing_at and now - row.gem_missing_at < MISSING_SCAN_GAP:
                     continue
@@ -1010,7 +1016,8 @@ def _gem_cancellation_data(row):
         "id": f"gem-{row.id}", "on_gem": True,
         "department": row.opportunity.department or "",
         "assigned_to": row.assigned_to.username,
-        "reason": f"Cancelled on GeM: the bid was not found on GeM's All Bids in {CANCELLED_AFTER_SCANS} scans in a row before its End Date.",
+        "reason": (f"Cancelled on GeM: the bid was not found on GeM's All Bids in {CANCELLED_AFTER_SCANS} scans in a row before its End Date."
+                   if row.opportunity.gem_missing_scans else "Cancelled on GeM: GeM lists this bid under Cancelled Bids/RA."),
         "cancelled_by": "GeM", "cancelled_at": row.opportunity.gem_cancelled_at.isoformat(),
     }
 

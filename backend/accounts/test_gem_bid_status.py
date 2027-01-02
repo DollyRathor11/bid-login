@@ -81,6 +81,16 @@ class GemBidStatusTests(TransactionTestCase):
         self.scan({"bid_no": "B", "found": True, "end_date": ""})
         self.assertEqual(self.user_page(), ["B"])
 
+    def test_listed_as_cancelled_on_gem_is_cancelled_at_once_even_after_its_end(self):
+        self.bid("OPEN", 2)
+        self.bid("ENDED", -2)
+        item = lambda number: {"bid_no": number, "found": False, "cancelled": True}
+        self.assertEqual(self.scan(item("OPEN"), item("ENDED"))["cancelled"], ["OPEN", "ENDED"])
+        self.assertEqual(self.scan(item("OPEN"))["cancelled"], [])
+        self.assertEqual((self.user_page(), self.admin_page(), self.missed()), ([], [], []))
+        rows = self.call(GemAssignments.admin_representation_cancellations, self.admin)[1]["results"]
+        self.assertTrue(all("Cancelled Bids/RA" in row["reason"] for row in rows) and len(rows) == 2)
+
     def test_found_in_between_starts_the_count_again(self):
         self.bid("B", 2)
         gone, there = {"bid_no": "B", "found": False}, {"bid_no": "B", "found": True}

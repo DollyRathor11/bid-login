@@ -33,6 +33,7 @@ test("reads the End Date on the bid's card in IST", () => {
   assert.equal(cardEndDate("Bid No: GEM/2026/B/1 Start Date: 20-12-2026 9:00 AM End Date: 05-01-2027 2:00 PM"), "2027-01-05T14:00:00+05:30");
   assert.equal(cardEndDate("End Date: 05-01-2027 12:30 AM"), "2027-01-05T00:30:00+05:30");
   assert.equal(cardEndDate("End Date: 05-01-2027 12:30 PM"), "2027-01-05T12:30:00+05:30");
+  assert.equal(cardEndDate("Start Date: 20-12-2026 9:00 AMEnd Date: 05-01-2027 2:00 PM"), "2027-01-05T14:00:00+05:30");
   assert.equal(cardEndDate("End Date:"), "");
   assert.equal(cardEndDate("End Date: 45-13-2027 2:00 PM"), "");
 });
