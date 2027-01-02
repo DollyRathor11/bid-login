@@ -104,6 +104,7 @@ export default function RepresentationCancelledBids() {
                     ? <a href={row.pdf_url} target="_blank" rel="noreferrer" title="Open/download GeM bid PDF"
                       className="break-all font-semibold text-blue-700 underline decoration-blue-300 underline-offset-2 hover:text-blue-900">{row.bid_no}</a>
                     : <span className="break-all font-semibold text-slate-800">{row.bid_no}</span>}
+                  {row.on_gem && <div className="mt-1 text-xs font-semibold text-red-700">Cancelled on GeM</div>}
                 </td>
                 <DateCell value={row.end_date} className="px-4 py-3 text-left" />
                 <td className="break-words px-4 py-3 text-left text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>

@@ -40,8 +40,20 @@
     clean(value).match(/response\s+publication\s+date\s*:?\s*(\d{1,2}-\d{1,2}-\d{4}(?:\s+\d{1,2}:\d{2}(?::\d{2})?(?:\s*[AP]M)?)?)/i)?.[1] || ""
   );
 
+  // The card's current End Date (GeM shows IST), as an ISO date. A corrigendum
+  // that extends a bid changes it here; the bid PDF keeps the original date.
+  function cardEndDate(value) {
+    const parts = clean(value).match(/\bEnd\s+Date(?:\s*\/?\s*Time)?\s*:?\s*(\d{1,2})[-/](\d{1,2})[-/](\d{4})\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AP]M)?/i);
+    if (!parts) return "";
+    const [, day, month, year, rawHour, minute, half = ""] = parts;
+    const hour = /pm/i.test(half) ? (Number(rawHour) % 12) + 12 : /am/i.test(half) ? Number(rawHour) % 12 : Number(rawHour);
+    if (Number(month) < 1 || Number(month) > 12 || Number(day) < 1 || Number(day) > 31 || hour > 23 || Number(minute) > 59) return "";
+    const two = (number) => String(number).padStart(2, "0");
+    return `${year}-${two(month)}-${two(day)}T${two(hour)}:${minute}:00+05:30`;
+  }
+
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { parseReplyRows, publishedOn };
+    module.exports = { parseReplyRows, publishedOn, cardEndDate };
   }
   if (typeof chrome === "undefined" || !chrome.runtime?.onMessage) return;
 
@@ -388,7 +400,13 @@
     await waitFor(() => !openModals().length, 1500);
   }
 
-  async function readReplies(bidNo, step) {
+  // GeM's own "No data found" box: the search ran and has no such bid (it was
+  // cancelled, or has ended and left the list).
+  const noDataBox = () => [...document.querySelectorAll("div, p, span, h3, h4, h5")]
+    .filter((node) => !node.children.length && visible(node) && !node.closest(MODAL_SELECTOR))
+    .find((node) => /^no\s+data\s+found\.?$/i.test(nodeText(node))) || null;
+
+  async function readReplies(bidNo, step, seen) {
     await closeModals();
     let searched = "";
     if (!bidCard(bidNo)) {
@@ -397,7 +415,17 @@
       await step(`searching GeM (${searched})`);
     }
     const card = await waitFor(() => bidCard(bidNo), 12000);
-    if (!card) return { outcome: "not_found", detail: pageSummary(bidNo, searched) };
+    if (!card) {
+      // Read only after the full wait: right after a search the box can still
+      // be the previous bid's.
+      if (noDataBox() && clean(searchBox()?.value).toUpperCase() === bidNo.toUpperCase()) {
+        return { outcome: "not_on_gem" };
+      }
+      return { outcome: "not_found", detail: pageSummary(bidNo, searched) };
+    }
+    seen.found = true;
+    await waitFor(() => cardEndDate(nodeText(bidCard(bidNo) || card)), 3000);
+    seen.endDate = cardEndDate(nodeText(bidCard(bidNo) || card));
     // GeM's card has "View Corrigendum/Representation"; its popup holds the
     // "View Representation" link that opens the replies. The results can
     // finish rendering a moment after the bid number shows.
@@ -492,6 +520,7 @@
 
   const OUTCOME_NOTES = {
     not_found: "not found in All Bids search",
+    not_on_gem: "GeM says No data found: cancelled, or ended",
     no_link: "no View Representation link on the bid",
     no_table: "representation popup did not load",
     no_reply: "no reply published yet",
@@ -507,7 +536,15 @@
   const RESUME_WITHIN_MS = 180000;
 
   async function run(bidNumbers, resume = null) {
-    const counts = { checked: 0, saved: 0, linked: 0, found: 0, ...(resume?.counts || {}) };
+    // missing: bids GeM has "No data found" for, sent at the end of the scan.
+    const counts = { checked: 0, saved: 0, linked: 0, found: 0, extended: 0, cancelled: 0, missing: [], ...(resume?.counts || {}) };
+    // Whether a bid is on GeM and its End Date. Never stops the reply scan: a
+    // server not updated yet refuses it.
+    const saveStatus = async (bids) => {
+      const response = await chrome.runtime.sendMessage({ type: "SAVE_GEM_BID_STATUS", bids }).catch(() => null);
+      counts.extended += response?.extended?.length || 0;
+      counts.cancelled += response?.cancelled?.length || 0;
+    };
     const problems = resume?.problems || [];
     const total = resume?.total || bidNumbers.length;
     let pending = [...bidNumbers];
@@ -548,14 +585,17 @@
         await report("running", `${label}...`);
         const step = (text) => report("running", `${label}: ${text}...`);
         let timer = null;
+        const seen = {};
         const result = await Promise.race([
-          readReplies(bidNo, step),
+          readReplies(bidNo, step, seen),
           new Promise((resolve) => { timer = setTimeout(() => resolve({ outcome: "timeout" }), BID_TIMEOUT_MS); }),
         ]).finally(() => clearTimeout(timer));
         if (result.outcome === "timeout") await closeModals();
         let outcome = result.outcome;
-        if (outcome !== "not_found") counts.found += 1;
-        if (!["not_found", "no_link"].includes(outcome)) counts.linked += 1;
+        if (outcome === "not_on_gem") counts.missing = [...new Set([...counts.missing, bidNo])];
+        if (seen.found) await saveStatus([{ bid_no: bidNo, found: true, end_date: seen.endDate || "" }]);
+        if (!["not_found", "not_on_gem"].includes(outcome)) counts.found += 1;
+        if (!["not_found", "not_on_gem", "no_link"].includes(outcome)) counts.linked += 1;
         if (outcome === "read") {
           const response = await chrome.runtime.sendMessage({
             type: "SAVE_GEM_REPRESENTATION_REPLIES",
@@ -579,12 +619,17 @@
         await report("running", `Checked ${bidNo} (${counts.checked} of ${total}, about ${perBid}s per bid).`);
         await sleep(300);
       }
+      // "No data found" counts only when this scan did find other bids: with
+      // none found, GeM's search itself may be down.
+      if (counts.found && counts.missing.length) {
+        await saveStatus(counts.missing.map((bidNo) => ({ bid_no: bidNo, found: false })));
+      }
       // Every found bid without the link usually means GeM is showing the
       // logged-in view of All Bids.
       const hint = counts.found && !counts.linked
         ? " No bid showed View Representation: log out of GeM, or run this from a Chrome profile not logged in to GeM."
         : "";
-      await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved.${hint}`);
+      await report("complete", `Done. Checked ${counts.checked} bids; ${counts.saved} replies saved; ${counts.extended} extended, ${counts.cancelled} cancelled on GeM.${hint}`);
       finish(Boolean(hint));
     } catch (error) {
       // A tab stays open so the page can be looked at; the hidden page closes.

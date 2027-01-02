@@ -1101,6 +1101,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       await mirrorToOtherBackends("/gem/representation-results/", body);
       return { ok: true, replies: result.replies || 0, missing: result.missing || [], unchanged: result.unchanged || [] };
     }
+    if (message.type === "SAVE_GEM_BID_STATUS") {
+      // "bids", never "results": a server not updated yet then saves nothing.
+      const body = JSON.stringify({ action: "bid_status", bids: message.bids || [] });
+      const result = await api("/gem/representation-results/", { method: "POST", body });
+      await mirrorToOtherBackends("/gem/representation-results/", body);
+      return { ok: true, extended: result.extended || [], cancelled: result.cancelled || [] };
+    }
     if (message.type === "GEM_REPRESENTATION_REPLIES_DONE") {
       if (!sender.tab) await closeReplyDocument();
       if (message.failed) await releaseReplyScan();

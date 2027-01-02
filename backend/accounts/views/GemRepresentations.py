@@ -14,7 +14,7 @@ from django.views.decorators.http import require_http_methods
 from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
 from ..bid_models import with_model_numbers
-from .GemAssignments import reply_pending_bid_nos, save_published_replies, sync_my_representation_replies
+from .GemAssignments import reply_pending_bid_nos, save_bid_statuses, save_published_replies, sync_my_representation_replies
 from .GemResults import _parse_datetime
 
 
@@ -68,7 +68,7 @@ def _reply_scan_request(request):
         body = json.loads(request.body or "{}")
     except (TypeError, ValueError):
         return False
-    return isinstance(body, dict) and body.get("action") in ("published_replies", "reply_scan_release")
+    return isinstance(body, dict) and body.get("action") in ("published_replies", "bid_status", "reply_scan_release")
 
 
 # A bid is deleted from the representation list once its GeM End Date has
@@ -335,6 +335,9 @@ def gem_representation_results(request):
     if isinstance(body, dict) and body.get("action") == "reply_scan_release":
         release_reply_scan()
         return JsonResponse({"released": True})
+
+    if isinstance(body, dict) and body.get("action") == "bid_status":
+        return JsonResponse(save_bid_statuses(body.get("bids", [])))
 
     if isinstance(body, dict) and body.get("action") == "published_replies":
         return JsonResponse(save_published_replies(body.get("results", []), user))

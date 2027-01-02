@@ -494,6 +494,14 @@ class GemBidOpportunity(models.Model):
     corrigendum_detail = models.TextField(blank=True, default="")
     corrigendum_found_at = models.DateTimeField(blank=True, null=True)
     is_deleted = models.BooleanField(default=False)
+    # Read by the Representation Replies scan (see save_bid_statuses): scans in
+    # a row that found no such bid on GeM, and when it counted as cancelled.
+    gem_missing_scans = models.PositiveSmallIntegerField(default=0)
+    gem_missing_at = models.DateTimeField(blank=True, null=True)
+    gem_cancelled_at = models.DateTimeField(blank=True, null=True)
+    # Set when GeM moved the End Date later, with the date it had before.
+    end_date_extended_at = models.DateTimeField(blank=True, null=True)
+    previous_end_date = models.DateTimeField(blank=True, null=True)
     last_seen_at = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
 

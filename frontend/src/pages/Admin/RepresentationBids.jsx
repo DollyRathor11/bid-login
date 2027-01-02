@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { FaEye } from "react-icons/fa";
 import { sheetTitle } from "../../utils/representationSheet";
 import { displayProductName } from "./bidOpportunityCategory";
-import { DateCell } from "./BidTableCells";
+import { DateCell, EndDateCell } from "./BidTableCells";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import BidSearchBox, { filterByBidNo } from "../../components/common/BidSearchBox";
 import { paginate } from "../../components/Management/paginateRows";
@@ -146,7 +146,7 @@ export default function RepresentationBids({ product: productProp = "", embedded
                     : <span className="break-all font-semibold text-slate-800">{row.bid_no}</span>}
                 </td>
                 <DateCell value={row.bid_date} className="px-2 py-3" />
-                <DateCell value={row.end_date} className="px-2 py-3" />
+                <EndDateCell row={row} className="px-2 py-3" />
                 <td className="break-words px-2 py-3 text-sm font-medium text-slate-800">{displayProductName(row.item)}</td>
                 <td className="break-words px-2 py-3 text-sm font-semibold text-slate-800">{row.assigned_to?.username}</td>
                 <DateCell value={row.representation_marked_at} className="px-2 py-3" />

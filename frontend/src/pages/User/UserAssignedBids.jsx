@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { FaEye } from "react-icons/fa";
 import { sheetTitle } from "../../utils/representationSheet";
-import { BidNoCell, CorrigendumCell, DateCell } from "../Admin/BidTableCells";
+import { BidNoCell, CorrigendumCell, DateCell, EndDateCell } from "../Admin/BidTableCells";
 import ScheduleBidTag from "../../utils/ScheduleBidTag";
 import PostBidPagination from "../../components/Management/PostBidPagination";
 import { paginate } from "../../components/Management/paginateRows";
@@ -135,7 +135,7 @@ export default function UserAssignedBids({ mode = "participate" }) {
         {pageRows.map((row, index) => <tr key={row.id} className="border-b border-gray-100 align-top hover:bg-gray-50">
           <td className="px-3 py-3 font-bold">{offset + index + 1}</td>
           <BidNoCell row={row} className="px-3 py-3" />
-          <DateCell value={row.bid_date} className="px-3 py-3" /><DateCell value={row.end_date} className="px-3 py-3" />
+          <DateCell value={row.bid_date} className="px-3 py-3" /><EndDateCell row={row} className="px-3 py-3" />
           <td className="min-w-48 px-3 py-3 font-medium">{row.item}<ScheduleBidTag row={row} /></td>
           <CorrigendumCell row={row} className="px-3 py-3" />
           {representationPage && <td className="px-3 py-3 text-center">
