@@ -110,6 +110,7 @@ def gem_bid_opportunities(request):
             is_deleted=False,
             assignment__isnull=True,
             end_date__gt=now,
+            gem_cancelled_at__isnull=True,
         )
         visible = [
             row for row in rows[:5000]

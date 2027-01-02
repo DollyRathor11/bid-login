@@ -62,40 +62,31 @@ class GemBidStatusTests(TransactionTestCase):
         self.assertEqual(status, 200)
         return data
 
-    def test_cancelled_on_gem_leaves_every_list_after_three_scans(self):
-        self.bid("B", 2)
-        gone = {"bid_no": "B", "found": False}
-        for hours, cancelled in ((0, []), (0.1, []), (1, []), (1.2, []), (2, ["B"])):
-            self.assertEqual(self.user_page(), ["B"])
-            self.assertEqual(self.scan(gone, hours=hours)["cancelled"], cancelled)
-        self.assertEqual((self.user_page(), self.admin_page()), ([], []))
-        rows = self.call(GemAssignments.admin_representation_cancellations, self.admin)[1]["results"]
-        self.assertEqual([(row["bid_no"], row["cancelled_by"]) for row in rows], [("B", "GeM")])
-        GemBidOpportunity.objects.update(end_date=self.now - timedelta(hours=1))
-        self.assertEqual((self.user_page(), self.missed()), ([], []))
-        # Revive, and being seen on GeM again, both bring it back.
-        self.assertTrue(self.call(GemAssignments.admin_representation_cancellations, self.admin,
-                                  body={"action": "revive", "id": rows[0]["id"]})[1]["revived"])
-        self.assertEqual(self.user_page(), ["B"])
-        GemBidOpportunity.objects.update(gem_cancelled_at=self.now)
-        self.scan({"bid_no": "B", "found": True, "end_date": ""})
-        self.assertEqual(self.user_page(), ["B"])
-
-    def test_listed_as_cancelled_on_gem_is_cancelled_at_once_even_after_its_end(self):
+    def test_listed_as_cancelled_on_gem_is_on_no_page_even_after_its_end(self):
         self.bid("OPEN", 2)
         self.bid("ENDED", -2)
         item = lambda number: {"bid_no": number, "found": False, "cancelled": True}
         self.assertEqual(self.scan(item("OPEN"), item("ENDED"))["cancelled"], ["OPEN", "ENDED"])
         self.assertEqual(self.scan(item("OPEN"))["cancelled"], [])
         self.assertEqual((self.user_page(), self.admin_page(), self.missed()), ([], [], []))
-        rows = self.call(GemAssignments.admin_representation_cancellations, self.admin)[1]["results"]
-        self.assertTrue(all("Cancelled Bids/RA" in row["reason"] for row in rows) and len(rows) == 2)
+        self.assertEqual(self.numbers(GemAssignments.admin_representation_cancellations, self.admin), [])
+        # Seen on GeM again: back where it was.
+        self.scan({"bid_no": "OPEN", "found": True, "end_date": ""})
+        self.assertEqual(self.user_page(), ["OPEN"])
 
-    def test_found_in_between_starts_the_count_again(self):
+    def test_only_not_found_never_hides_a_bid(self):
         self.bid("B", 2)
-        gone, there = {"bid_no": "B", "found": False}, {"bid_no": "B", "found": True}
-        for hours, item in ((0, gone), (1, gone), (2, there), (3, gone), (4, gone)):
-            self.assertEqual(self.scan(item, hours=hours)["cancelled"], [])
+        for hours in (0, 1, 2, 3, 4):
+            self.assertEqual(self.scan({"bid_no": "B", "found": False}, hours=hours)["cancelled"], [])
+        self.assertEqual(self.user_page(), ["B"])
+        # An earlier version's guess (3 scans) is undone, or confirmed by GeM.
+        GemBidOpportunity.objects.update(gem_cancelled_at=self.now, gem_missing_scans=3)
+        self.scan({"bid_no": "B", "found": False})
+        self.assertEqual(self.user_page(), ["B"])
+        GemBidOpportunity.objects.update(gem_cancelled_at=self.now, gem_missing_scans=3)
+        self.scan({"bid_no": "B", "found": False, "cancelled": True})
+        self.scan({"bid_no": "B", "found": False})
+        self.assertEqual(self.user_page(), [])
 
     def test_ended_bid_stays_and_is_never_missed(self):
         self.bid("B", -1)
@@ -133,9 +124,95 @@ class GemBidStatusTests(TransactionTestCase):
         self.assertEqual((self.user_page(), self.admin_page(), self.missed()), ([], [], []))
         self.assertEqual(GemRepresentationCancellation.objects.count(), 1)
 
+    def test_nearest_end_date_is_read_first(self):
+        for number, days in (("LATER", 9), ("ENDED LONG AGO", -9), ("TODAY", 0.2), ("JUST ENDED", -0.5), ("TOMORROW", 0.9), ("SOON", 3)):
+            self.bid(number, days)
+        # A reply already received does not push a bid back.
+        GemBidAssignment.objects.filter(opportunity__bid_no="TODAY").update(
+            representation_returned_at=self.now, representation_replies=[{"query": "q", "reply": "r"}])
+        self.assertEqual(GemAssignments.reply_pending_bid_nos(),
+                         ["TODAY", "TOMORROW", "SOON", "LATER", "JUST ENDED", "ENDED LONG AGO"])
+        self.assertEqual(GemAssignments.ending_soon_bid_nos(), {"TODAY", "TOMORROW"})
+
     def test_scan_reads_ended_bids_for_15_days_and_last(self):
         for number, days, marked in (("ENDED", -10, True), ("OLD", -16, True), ("OPEN", 2, True), ("NOT MARKED", 2, False)):
             self.bid(number, days, marked)
         self.assertEqual(GemAssignments.reply_pending_bid_nos(), ["OPEN", "ENDED"])
         self.scan(*[{"bid_no": "NOT MARKED", "found": False}])
         self.assertEqual(GemBidOpportunity.objects.get(bid_no="NOT MARKED").gem_missing_scans, 0)
+
+
+class GemCancelledShowsNowhereTests(TransactionTestCase):
+    """A bid GeM cancelled is in no list, card, search or form of any role."""
+
+    def setUp(self):
+        from .views import AioGem
+        Aio._ensure_table()
+        Toner._ensure_table()
+        AioGem._ensure_gem_tables()
+        self.admin = User.objects.create(username="sir", email="s@x.y", role="admin")
+        self.user = User.objects.create(username="u", email="u@x.y", role="user")
+        self.end = timezone.now() + timedelta(days=5)
+        for number in ("GEM/2026/B/1", "GEM/2026/B/2"):
+            opportunity = GemBidOpportunity.objects.create(
+                bid_no=number, product_type="desktop", product_name="Desktops", end_date=self.end)
+            GemBidAssignment.objects.create(opportunity=opportunity, assigned_to=self.user, assigned_by=self.admin,
+                                            representation_marked_at=timezone.now(),
+                                            representation_replies=[{"query": "q", "reply": "r"}])
+        from .models import DesktopBid, PrinterBid, WorkstationBid
+        self.models = (DesktopBid, WorkstationBid, PrinterBid, Aio.AioBid, Toner.TonerBid)
+        for model in self.models:
+            for number in ("GEM/2026/B/1", " gem/2026/b/2 "):
+                model.objects.create(bid_no=number, user=self.user, status="complete", date=self.end.date())
+
+    def cancel(self):
+        GemBidOpportunity.objects.filter(bid_no="GEM/2026/B/2").update(gem_cancelled_at=timezone.now())
+
+    def test_every_pricing_form_is_hidden_and_kept(self):
+        self.assertEqual([model.objects.count() for model in self.models], [2] * 5)
+        self.cancel()
+        for model in self.models:
+            self.assertEqual([row.bid_no for row in model.objects.all()], ["GEM/2026/B/1"], model)
+            self.assertEqual(model._base_manager.count(), 2)
+            self.assertEqual(model.objects.exclude(status="draft").update(qty=3), 1)
+        GemBidOpportunity.objects.update(gem_cancelled_at=None)
+        self.assertEqual([model.objects.count() for model in self.models], [2] * 5)
+
+    def test_search_post_bid_and_upload_lists(self):
+        from .models import GemBidResult, GemClarificationResult, GemCounterOffer, GemRepresentationResult
+        from .views import AdminBidSearch, AioGem, Gem, GemClarifications, GemCounterOffers, GemResults
+        for number in ("GEM/2026/B/1", "GEM/2026/B/2"):
+            GemBidResult.objects.create(bid_no=number, product_type="desktop", is_disqualified=True, disqualified_at=timezone.now())
+            GemClarificationResult.objects.create(bid_no=number, product_type="desktop")
+            GemCounterOffer.objects.create(bid_no=number, product_type="desktop")
+            GemRepresentationResult.objects.create(bid_no=number, product_type="desktop", end_date=self.end)
+        desktop, aio = self.models[0], Aio.AioBid
+        for bid in desktop.objects.all():
+            Gem.GemUploadJob.objects.create(bid=bid, product_type="desktop", triggered_by=self.admin)
+        for bid in aio.objects.all():
+            AioGem.AioGemUploadJob.objects.create(bid=bid, triggered_by=self.admin)
+        pages = {
+            "search": (AdminBidSearch, AdminBidSearch.admin_bid_search, {"q": "GEM/2026"}),
+            "assignments": (GemAssignments, GemAssignments.gem_bid_assignments, {}),
+            "disqualified": (GemResults, GemResults.gem_bid_results, {}),
+            "clarification": (GemClarifications, GemClarifications.gem_clarification_results, {}),
+            "counter": (GemCounterOffers, GemCounterOffers.gem_counter_offers, {}),
+            "my representation": (GemRepresentations, GemRepresentations.gem_representation_results, {}),
+            "jobs": (Gem, Gem.gem_jobs, {}),
+            "aio jobs": (AioGem, AioGem.aio_gem_jobs, {}),
+        }
+
+        def shown(name):
+            module, view, params = pages[name]
+            with patch.object(module, "_require_role", return_value=(self.admin, None)), \
+                    patch.object(GemAssignments, "sheet_rows", return_value=({}, True)):
+                response = view(RequestFactory().get("/", params))
+            self.assertEqual(response.status_code, 200, name)
+            return response.content.decode().lower()
+
+        for name in pages:
+            self.assertIn("gem/2026/b/2", shown(name), name)
+        self.cancel()
+        for name in pages:
+            self.assertNotIn("gem/2026/b/2", shown(name), name)
+            self.assertIn("gem/2026/b/1", shown(name), name)

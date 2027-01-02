@@ -103,7 +103,7 @@ def manual_bid_opportunities(request):
         document_type = request.GET.get("type", "")
         if document_type not in ("", "boq", "bunch"):
             return JsonResponse({"error": "Unknown document type."}, status=400)
-        rows = GemBidOpportunity.objects.filter(is_deleted=False, end_date__gt=timezone.now())
+        rows = GemBidOpportunity.objects.filter(is_deleted=False, end_date__gt=timezone.now(), gem_cancelled_at__isnull=True)
         if document_type:
             rows = rows.filter(manual_document_type=document_type, assignment__isnull=True)
         else:

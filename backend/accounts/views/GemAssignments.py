@@ -499,10 +499,6 @@ def representation_replied(row):
 
 # An ended bid is still looked up on GeM this long, for a late extension.
 ENDED_SCAN_DAYS = 15
-# A bid not on GeM before its End Date counts as cancelled after this many
-# scans in a row, each at least this long after the last one counted.
-CANCELLED_AFTER_SCANS = 3
-MISSING_SCAN_GAP = timedelta(minutes=45)
 
 
 def save_bid_statuses(bids):
@@ -510,11 +506,10 @@ def save_bid_statuses(bids):
     All Bids: {"bid_no", "found", "end_date"} (End Date from the bid's card;
     the PDF keeps the original one after an extension).
 
-    Listed under GeM's "Cancelled Bids/RA" ("cancelled": true): cancelled.
-    Found with a later End Date: extended, the new date is saved. Not found
-    before its End Date in CANCELLED_AFTER_SCANS scans: cancelled on GeM. After
-    the End Date "not found" proves nothing, as GeM's list drops ended bids.
-    A cancelled bid that is found again is live again."""
+    Listed under GeM's "Cancelled Bids/RA" ("cancelled": true): cancelled,
+    and shown nowhere in Acxxel from then on (gem_cancelled.py). Found with a
+    later End Date: extended, the new date is saved. Only not found: proves
+    nothing. A cancelled bid that is found again is live again."""
     extended, cancelled = [], []
     now = timezone.now()
     with transaction.atomic():
@@ -537,18 +532,14 @@ def save_bid_statuses(bids):
                     row.end_date = end_date
                     GemRepresentationResult.objects.filter(bid_no__iexact=row.bid_no.strip()).update(end_date=end_date)
             elif item.get("cancelled") is True:
-                if row.gem_cancelled_at:
+                if row.gem_cancelled_at and not row.gem_missing_scans:
                     continue
-                row.gem_cancelled_at, row.gem_missing_scans = now, 0
+                row.gem_cancelled_at, row.gem_missing_scans, row.gem_missing_at = now, 0, None
                 cancelled.append(row.bid_no)
-            elif item.get("found") is False and not row.gem_cancelled_at and row.end_date and row.end_date > now:
-                if row.gem_missing_at and now - row.gem_missing_at < MISSING_SCAN_GAP:
-                    continue
-                row.gem_missing_scans += 1
-                row.gem_missing_at = now
-                if row.gem_missing_scans >= CANCELLED_AFTER_SCANS:
-                    row.gem_cancelled_at = now
-                    cancelled.append(row.bid_no)
+            elif item.get("found") is False and row.gem_missing_scans:
+                # An earlier version also took a bid missing in 3 scans as
+                # cancelled; such a guess is undone.
+                row.gem_missing_scans, row.gem_missing_at, row.gem_cancelled_at = 0, None, None
             else:
                 continue
             row.save()
@@ -562,8 +553,9 @@ def reply_pending_bid_nos():
     too). GeM's public All Bids page shows the replies without a login, so a
     bid is read even when the representation sheet has no FILED row for it:
     a representation filed but not written in the sheet never misses its
-    reply. Waiting bids first; within them FILED (sheet or GeM's My
-    Representations) first, then bids the sheet does not list, then the
+    reply. The nearest End Date first, as GeM can stop answering midway.
+    With the same End Date: waiting bids first; within them FILED (sheet or
+    GeM's My Representations), then bids the sheet does not list, then the
     ones it says were not filed."""
     sheet, _ = sheet_rows()
     rows = [
@@ -585,8 +577,16 @@ def reply_pending_bid_nos():
         return 1 if entry is None else 2
 
     now = timezone.now()
-    has_ended = lambda row: bool(getattr(row.opportunity, "end_date", None) and row.opportunity.end_date <= now)
-    rows.sort(key=lambda row: (has_ended(row), row.representation_returned_at is not None, filing(row)))
+
+    def nearness(row):
+        """Running bids by End Date, then those without one, then the ended
+        ones, the last ended first."""
+        end = getattr(row.opportunity, "end_date", None)
+        if end is None:
+            return 1, 0
+        return (0, end.timestamp()) if end > now else (2, -end.timestamp())
+
+    rows.sort(key=lambda row: (nearness(row), row.representation_returned_at is not None, filing(row)))
     bid_nos, seen = [], set()
     for row in rows:
         key = row.opportunity.bid_no.strip().upper()
@@ -594,6 +594,14 @@ def reply_pending_bid_nos():
             seen.add(key)
             bid_nos.append(row.opportunity.bid_no)
     return bid_nos
+
+
+def ending_soon_bid_nos(hours=24):
+    """Upper case numbers of the running bids whose End Date is this near:
+    every scan reads them, also one that only does what the last one left."""
+    now = timezone.now()
+    return {number.strip().upper() for number in GemBidOpportunity.objects.filter(
+        end_date__gt=now, end_date__lte=now + timedelta(hours=hours)).values_list("bid_no", flat=True)}
 
 
 def _reply_key(row):
@@ -737,7 +745,8 @@ def gem_bid_assignments(request):
                 for row in results:
                     row["in_sheet"] = None if in_sheet is None else _bid_key(row.get("bid_no")) in in_sheet
             return JsonResponse({"employees": [], "results": results})
-        assignments = GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
+        assignments = (GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
+                       .filter(opportunity__gem_cancelled_at__isnull=True))
         if user.role == "user":
             assignments = assignments.filter(assigned_to=user, hidden_for_user=False)
         elif user.role == "admin":
@@ -765,7 +774,7 @@ def gem_bid_assignments(request):
             employee_counts = Counter(
                 row.assigned_to_id for row in active_rows if not row.hidden_for_admin
             ) if active_only else Counter(
-                GemBidAssignment.objects.exclude(status__in=FINAL_STATUSES)
+                GemBidAssignment.objects.filter(opportunity__gem_cancelled_at__isnull=True).exclude(status__in=FINAL_STATUSES)
                 .values_list("assigned_to_id", flat=True)
             )
             for employee in employees:
@@ -1011,28 +1020,6 @@ def _cancellation_data(row):
     }
 
 
-def _gem_cancellation_data(row):
-    """A marked bid cancelled on GeM itself, as a row of the same page. Its
-    assignment is kept, so it comes back if GeM shows the bid again."""
-    data = _assignment_data(row)
-    return {
-        **{key: data[key] for key in ("bid_no", "product_type", "item", "bid_date", "end_date", "pdf_url",
-                                      "representation_marked_at", "representation_reason")},
-        "id": f"gem-{row.id}", "on_gem": True,
-        "department": row.opportunity.department or "",
-        "assigned_to": row.assigned_to.username,
-        "reason": (f"Cancelled on GeM: the bid was not found on GeM's All Bids in {CANCELLED_AFTER_SCANS} scans in a row before its End Date."
-                   if row.opportunity.gem_missing_scans else "Cancelled on GeM: GeM lists this bid under Cancelled Bids/RA."),
-        "cancelled_by": "GeM", "cancelled_at": row.opportunity.gem_cancelled_at.isoformat(),
-    }
-
-
-def gem_cancelled_assignments():
-    return (GemBidAssignment.objects.select_related("opportunity", "assigned_to", "assigned_by")
-            .filter(representation_marked_at__isnull=False, opportunity__gem_cancelled_at__isnull=False)
-            .exclude(status="skipped"))
-
-
 def revive_cancelled_bid(cancellation, revived_by):
     """Revival: undoes Cancel Bid. The bid is live again and assigned to the
     same user, marked for representation at the same time with the same
@@ -1074,8 +1061,9 @@ def revive_cancelled_bid(cancellation, revived_by):
 @csrf_exempt
 @require_http_methods(["GET", "POST"])
 def admin_representation_cancellations(request):
-    """Bids admin cancelled from Representation Bids and marked bids cancelled
-    on GeM, newest first, each with the reason. POST {"action": "revive", "id"}: Revival."""
+    """Bids admin cancelled from Representation Bids, newest first, each with
+    the reason. One cancelled on GeM is not listed (gem_cancelled.py).
+    POST {"action": "revive", "id"}: Revival."""
     user, error = _require_role(request, {"admin", "management"})
     if error:
         return error
@@ -1086,14 +1074,6 @@ def admin_representation_cancellations(request):
             return JsonResponse({"error": "Invalid JSON payload."}, status=400)
         if body.get("action") != "revive":
             return JsonResponse({"error": "Unknown action."}, status=400)
-        if str(body.get("id")).startswith("gem-"):
-            number = str(body["id"])[len("gem-"):]
-            row = gem_cancelled_assignments().filter(id=number).first() if number.isdigit() else None
-            if row is None:
-                return JsonResponse({"error": "This bid was already revived. Refresh the page."}, status=404)
-            GemBidOpportunity.objects.filter(id=row.opportunity_id).update(
-                gem_cancelled_at=None, gem_missing_scans=0, gem_missing_at=None)
-            return JsonResponse({"revived": True})
         cancellation = GemRepresentationCancellation.objects.filter(id=body.get("id")).first()
         if cancellation is None:
             return JsonResponse({"error": "This bid was already revived. Refresh the page."}, status=404)
@@ -1102,7 +1082,6 @@ def admin_representation_cancellations(request):
             return JsonResponse({"error": problem}, status=409)
         return JsonResponse({"revived": True})
     rows = [_cancellation_data(row) for row in GemRepresentationCancellation.objects.all()[:5000]]
-    rows += [_gem_cancellation_data(row) for row in gem_cancelled_assignments()[:5000]]
     rows.sort(key=lambda row: row["cancelled_at"], reverse=True)
     return JsonResponse({"results": rows})
 

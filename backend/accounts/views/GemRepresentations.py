@@ -11,10 +11,11 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..models import GemBidAssignment, GemBidResult, GemRepresentationResult
 from .Gem import _require_role
 from ..bid_models import with_model_numbers
-from .GemAssignments import reply_pending_bid_nos, save_bid_statuses, save_published_replies, sync_my_representation_replies
+from .GemAssignments import ending_soon_bid_nos, reply_pending_bid_nos, save_bid_statuses, save_published_replies, sync_my_representation_replies
 from .GemResults import _parse_datetime
 
 
@@ -48,11 +49,12 @@ def _set_leases(**changes):
         pass
 
 
-def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False):
+def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False, soon=()):
     """The bids for an auto scan, or [] while another computer has this
     hour's scan. Taken only when there is something to scan. reads_status: an
     extension that also reads cancelled/extended bids; an older one never
-    keeps the hour from it. force: Check Replies Now, pressed by a person."""
+    keeps the hour from it. force: Check Replies Now, pressed by a person. bid_numbers are in the
+    order to read them; soon: the ones every scan reads (End Date near)."""
     now = now or time.time()
     if not bid_numbers:
         return [], False
@@ -62,10 +64,13 @@ def take_reply_scan(bid_numbers, now=None, reads_status=False, force=False):
     _set_leases(until=until, **({"status_until": until} if reads_status else {}))
     if not reads_status:
         return bid_numbers, False
-    # Only the bids an unfinished scan left, in its order, so it gets to its
-    # end, where the missing bids are looked up under Cancelled Bids/RA.
-    by_key = {bid_no.strip().upper(): bid_no for bid_no in bid_numbers}
-    return [by_key[key] for key in _leases()["left"] if key in by_key] or bid_numbers, False
+    # After an unfinished scan only the bids it left, so every bid gets its
+    # turn, plus those about to end.
+    key = lambda bid_no: bid_no.strip().upper()
+    left = set(_leases()["left"])
+    if not any(key(bid_no) in left for bid_no in bid_numbers):
+        return bid_numbers, False
+    return [bid_no for bid_no in bid_numbers if key(bid_no) in left or key(bid_no) in soon], False
 
 
 def save_reply_scan_left(bid_numbers):
@@ -152,7 +157,8 @@ def replied_assignment_rows(skip_bid_nos, product_type=""):
     skip = {str(bid_no or "").strip().upper() for bid_no in skip_bid_nos}
     queryset = (
         GemBidAssignment.objects.select_related("opportunity")
-        .filter(representation_marked_at__isnull=False, my_representation_hidden_at__isnull=True)
+        .filter(representation_marked_at__isnull=False, my_representation_hidden_at__isnull=True,
+                opportunity__gem_cancelled_at__isnull=True)
         .exclude(status="skipped")
         .filter(Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now()))
     )
@@ -293,22 +299,23 @@ def gem_representation_results(request):
 
     if request.method == "GET":
         delete_ended_representations()
-        scope = GemRepresentationResult.objects.all()
+        scope = without_gem_cancelled(GemRepresentationResult.objects.all())
         # My Representation scan reads only the bids users marked "For
         # Representation" that have not ended yet.
         if request.GET.get("marked"):
             marked = GemBidAssignment.objects.filter(
-                representation_marked_at__isnull=False,
+                representation_marked_at__isnull=False, opportunity__gem_cancelled_at__isnull=True,
             ).filter(
                 Q(opportunity__end_date__isnull=True) | Q(opportunity__end_date__gte=timezone.now())
             ).order_by("representation_marked_at")
             return JsonResponse({"bid_numbers": list(marked.values_list("opportunity__bid_no", flat=True))})
         # Representation Replies scan: every marked bid not ended, waiting for
-        # a reply or already replied, FILED ones first (reply_pending_bid_nos).
+        # a reply or already replied, nearest End Date first (reply_pending_bid_nos).
         if request.GET.get("reply_pending"):
             if request.GET.get("auto"):
                 bid_numbers, taken = take_reply_scan(
-                    reply_pending_bid_nos(), reads_status=bool(request.GET.get("status")), force=bool(request.GET.get("now")))
+                    reply_pending_bid_nos(), reads_status=bool(request.GET.get("status")), force=bool(request.GET.get("now")),
+                    soon=ending_soon_bid_nos())
                 return JsonResponse({"bid_numbers": bid_numbers, "taken": taken})
             return JsonResponse({"bid_numbers": reply_pending_bid_nos()})
         if request.GET.get("pending_replies"):

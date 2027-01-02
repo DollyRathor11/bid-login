@@ -242,7 +242,10 @@ class ReplyScanLeaseTests(SimpleTestCase):
         self.views.save_reply_scan_left(["gem/2026/b/3", "GEM/2026/B/9", "GEM/2026/B/1"])
         self.assertEqual(self.views.take_reply_scan(bids, now=1001, reads_status=True), ([], True))
         self.assertEqual(self.views.take_reply_scan(bids, now=9000, reads_status=True),
-                         (["GEM/2026/B/3", "GEM/2026/B/1"], False))
+                         (["GEM/2026/B/1", "GEM/2026/B/3"], False))
+        # A bid about to end is read again each time, in its place.
+        self.assertEqual(self.views.take_reply_scan(bids, now=13000, reads_status=True, soon={"GEM/2026/B/2"}),
+                         (bids, False))
         # An older extension never reports what it left, so it gets every bid.
         self.assertEqual(self.views.take_reply_scan(bids, now=18000), (bids, False))
         self.views.save_reply_scan_left([])

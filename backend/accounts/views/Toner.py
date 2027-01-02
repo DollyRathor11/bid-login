@@ -5,6 +5,7 @@ from django.db import connection, models
 from django.http import JsonResponse
 from django.test import RequestFactory
 from django.views.decorators.csrf import csrf_exempt
+from ..gem_cancelled import NotGemCancelledManager
 from ..models import User, CatalogueProduct
 from ..auth_identity import request_user, actor_name
 from ..bid_documents import MISSING_DOCUMENTS_ERROR, has_bid_documents
@@ -48,6 +49,7 @@ def _force_tender_no_date(page,fitz,bid_no,date,recipient_bottom=None):
 
 
 class TonerBid(models.Model):
+    objects=NotGemCancelledManager()
     user=models.ForeignKey(User,null=True,blank=True,on_delete=models.SET_NULL); username=models.CharField(max_length=150,blank=True,default="")
     bid_no=models.CharField(max_length=150); dept_name=models.CharField(max_length=255,blank=True,default=""); organization=models.CharField(max_length=255,blank=True,default="")
     model_no=models.CharField(max_length=50,blank=True,default="AXL-TNR000-"); model=models.CharField(max_length=100,blank=True,default="")

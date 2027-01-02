@@ -15,6 +15,7 @@ from PyPDF2 import PdfReader, PdfWriter
 from reportlab.pdfgen import canvas
 from reportlab.pdfbase.pdfmetrics import stringWidth
 
+from ..gem_cancelled import without_gem_cancelled
 from ..models import (
     DesktopBid,
     GemAuditLog,
@@ -186,15 +187,21 @@ def create_workstation_gem_upload_job(request, bid_id):
     return _create_gem_upload_job(request, bid_id, "workstation")
 
 
+def _visible_jobs():
+    """The upload jobs of bids GeM did not cancel."""
+    jobs = GemUploadJob.objects.select_related("bid", "printer_bid", "workstation_bid", "triggered_by")
+    for fk_attr in ("bid", "printer_bid", "workstation_bid"):
+        jobs = without_gem_cancelled(jobs, f"{fk_attr}__bid_no")
+    return jobs
+
+
 @csrf_exempt
 @require_http_methods(["GET"])
 def gem_jobs(request):
     user, error = _require_role(request, {"admin", "analyser"})
     if error:
         return error
-    jobs = GemUploadJob.objects.select_related(
-        "bid", "printer_bid", "workstation_bid", "triggered_by"
-    )
+    jobs = _visible_jobs()
     product_type = request.GET.get("product_type")
     if product_type:
         jobs = jobs.filter(product_type=product_type)
@@ -243,9 +250,7 @@ def extension_jobs(request):
     user, error = _require_role(request, {"analyser", "admin"})
     if error:
         return error
-    jobs = GemUploadJob.objects.select_related(
-        "bid", "printer_bid", "workstation_bid", "triggered_by"
-    ).filter(status__in=["queued", "ready_for_fill", "filled"])
+    jobs = _visible_jobs().filter(status__in=["queued", "ready_for_fill", "filled"])
     jobs = list(jobs[:25])
     for job in jobs:
         payload = _payload_for_job(job, request)

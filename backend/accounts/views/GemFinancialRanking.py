@@ -6,6 +6,7 @@ from django.utils.dateparse import parse_date
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..models import GemFinancialRanking
 from .Gem import _require_role
 from ..bid_models import with_model_numbers
@@ -54,7 +55,7 @@ def financial_rankings(request):
     if error:
         return error
     if request.method == "GET":
-        rows = GemFinancialRanking.objects.order_by("-start_date", "-end_date", "-id")
+        rows = without_gem_cancelled(GemFinancialRanking.objects.order_by("-start_date", "-end_date", "-id"))
         source_type = request.GET.get("source_type", "")
         if source_type:
             if source_type not in SOURCE_TYPES:

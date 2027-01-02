@@ -9,6 +9,7 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..models import DesktopBid, GemBidEvaluationHistory, GemBidResult
 from .Gem import _require_role
 from ..bid_models import with_model_numbers
@@ -70,7 +71,7 @@ def gem_bid_results(request):
 
     current_year = timezone.localdate().year
     if request.method == "GET":
-        results = GemBidResult.objects.prefetch_related("evaluation_history").filter(disqualified_at__year=current_year)
+        results = without_gem_cancelled(GemBidResult.objects.prefetch_related("evaluation_history").filter(disqualified_at__year=current_year))
         if request.GET.get("status") == "disqualified":
             results = results.filter(
                 is_disqualified=True,
@@ -84,10 +85,10 @@ def gem_bid_results(request):
         product_type = request.GET.get("product", "").strip().lower()
         if product_type in dict(GemBidResult.PRODUCT_CHOICES):
             results = results.filter(product_type=product_type)
-        summary_scope = GemBidResult.objects.filter(
+        summary_scope = without_gem_cancelled(GemBidResult.objects.filter(
             is_disqualified=True,
             disqualified_at__year=current_year,
-        )
+        ))
         if product_type in dict(GemBidResult.PRODUCT_CHOICES):
             summary_scope = summary_scope.filter(product_type=product_type)
         total = summary_scope.count()

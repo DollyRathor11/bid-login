@@ -1,5 +1,7 @@
 from django.db import models
 
+from .gem_cancelled import NotGemCancelledManager
+
 
 class GemFinancialRanking(models.Model):
     bid_no = models.CharField(max_length=100)
@@ -89,6 +91,7 @@ class CatalogueProduct(models.Model):
 
 
 class DesktopBid(models.Model):
+    objects = NotGemCancelledManager()
 
     user = models.ForeignKey(
         User, on_delete=models.CASCADE,
@@ -591,8 +594,7 @@ class GemBidAssignmentHistory(models.Model):
 
 
 class WorkstationBid(models.Model):
-
-
+    objects = NotGemCancelledManager()
 
     user = models.ForeignKey(
         User, on_delete=models.CASCADE,
@@ -761,8 +763,7 @@ class WorkstationBid(models.Model):
 
 
 class PrinterBid(models.Model):
-
-
+    objects = NotGemCancelledManager()
 
     user = models.ForeignKey(
         User, on_delete=models.CASCADE,

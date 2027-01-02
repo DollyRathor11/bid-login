@@ -29,6 +29,9 @@ class SnapshotQuery:
 
 
 class AnalyserDashboardTests(SimpleTestCase):
+    # The pricing form models first read which bids GeM cancelled.
+    databases = {"default"}
+
     def setUp(self):
         self.now = timezone.now()
         self.actor = SimpleNamespace(role="analyser", username="first")

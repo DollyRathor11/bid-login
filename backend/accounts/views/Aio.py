@@ -4,6 +4,7 @@ from django.db import connection, models
 from django.http import JsonResponse
 from django.test import RequestFactory
 from django.views.decorators.csrf import csrf_exempt
+from ..gem_cancelled import NotGemCancelledManager
 from ..models import User, CatalogueProduct
 from ..auth_identity import request_user, actor_name
 from ..epbg import normalize_epbg
@@ -18,6 +19,7 @@ from .Desktop import (
 from django.db import IntegrityError, transaction
 
 class AioBid(models.Model):
+    objects=NotGemCancelledManager()
     user=models.ForeignKey(User,null=True,blank=True,on_delete=models.SET_NULL); username=models.CharField(max_length=150,blank=True,default="")
     bid_no=models.CharField(max_length=150); dept_name=models.CharField(max_length=255,blank=True,default=""); organization=models.CharField(max_length=255,blank=True,default="")
     model_no=models.CharField(max_length=50,blank=True,default="AXL-AIO000-"); model=models.CharField(max_length=100,blank=True,default=""); qty=models.PositiveIntegerField(default=1); date=models.DateField(null=True,blank=True); start_date=models.DateField(null=True,blank=True)

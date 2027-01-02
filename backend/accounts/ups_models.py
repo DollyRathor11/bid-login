@@ -1,7 +1,11 @@
 from django.db import models
 
+from .gem_cancelled import NotGemCancelledManager
+
 
 class UpsBid(models.Model):
+    objects = NotGemCancelledManager()
+
     user = models.ForeignKey("accounts.User", on_delete=models.PROTECT, related_name="ups_bids")
     bid_no = models.CharField(max_length=150, db_index=True)
     dept_name = models.CharField(max_length=255)

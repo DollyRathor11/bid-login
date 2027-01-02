@@ -8,6 +8,9 @@ from .views.GemAssignments import _product_decisions, complete_user_assignment_f
 
 
 class AssignmentApprovalFlowTests(SimpleTestCase):
+    # The pricing form models first read which bids GeM cancelled.
+    databases = {"default"}
+
     def test_submission_or_analysis_cannot_complete_unapproved_assignment(self):
         with patch("accounts.views.GemAssignments._approved_bid_nos", return_value=set()), patch("accounts.views.GemAssignments.GemBidAssignment.objects") as assignments:
             self.assertEqual(complete_user_assignment_for_bid("GEM/2026/B/123"), 0)

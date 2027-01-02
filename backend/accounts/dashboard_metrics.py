@@ -14,7 +14,7 @@ def analyser_dashboard_bids(model, actor):
 
 def dashboard_assignments(product="all"):
     """Total assignments include completed and hidden rows, in both dashboards."""
-    rows = GemBidAssignment.objects.all()
+    rows = GemBidAssignment.objects.filter(opportunity__gem_cancelled_at__isnull=True)
     if product != "all":
         rows = rows.filter(opportunity__product_type=product)
     return rows

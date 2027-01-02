@@ -7,6 +7,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..models import GemBidResult, GemCounterOffer
 from .Gem import _require_role
 from ..bid_models import with_model_numbers
@@ -54,7 +55,7 @@ def gem_counter_offers(request):
         return error
 
     if request.method == "GET":
-        scope = GemCounterOffer.objects.all()
+        scope = without_gem_cancelled(GemCounterOffer.objects.all())
         product_type = request.GET.get("product", "").strip().lower()
         if product_type in dict(GemBidResult.PRODUCT_CHOICES):
             scope = scope.filter(product_type=product_type)

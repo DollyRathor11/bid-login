@@ -6,6 +6,7 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..clarification_history import summarise, without_expired
 from ..models import GemBidResult, GemClarificationResult
 from .Gem import _require_role
@@ -46,7 +47,7 @@ def gem_clarification_results(request):
         return error
 
     if request.method == "GET":
-        scope = GemClarificationResult.objects.all()
+        scope = without_gem_cancelled(GemClarificationResult.objects.all())
         product_type = request.GET.get("product", "").strip().lower()
         if product_type in dict(GemBidResult.PRODUCT_CHOICES):
             scope = scope.filter(product_type=product_type)

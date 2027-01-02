@@ -72,7 +72,7 @@ def admin_bid_search(request):
     # Search every product, independent of dashboard filters. Include hidden and
     # completed assignments so historical bids can still be located.
     rows, found_numbers = [], set()
-    opportunities = list(GemBidOpportunity.objects.filter(bid_no__icontains=query).select_related("assignment__assigned_to")[:51])
+    opportunities = list(GemBidOpportunity.objects.filter(bid_no__icontains=query, gem_cancelled_at__isnull=True).select_related("assignment__assigned_to")[:51])
     by_number = {normalized_number(o.bid_no): o for o in opportunities}
     truncated = len(opportunities) > 50
     for product in (*PRODUCTS, "ups"):

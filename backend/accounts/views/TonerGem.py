@@ -16,6 +16,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+from ..gem_cancelled import without_gem_cancelled
 from ..gem_form_fields import toner_gem_fields
 from ..models import CatalogueProduct
 from .Toner import TonerBid, TonerGemUploadJob, TonerGemAuditLog, _ensure_table, _ensure_gem_tables
@@ -162,7 +163,7 @@ def toner_gem_jobs(request):
     if error:
         return error
     _ensure_gem_tables()
-    jobs = TonerGemUploadJob.objects.select_related("bid", "triggered_by")
+    jobs = without_gem_cancelled(TonerGemUploadJob.objects.select_related("bid", "triggered_by"), "bid__bid_no")
     bid_id = request.GET.get("bid_id")
     if bid_id:
         jobs = jobs.filter(bid_id=bid_id)
@@ -192,7 +193,7 @@ def extension_toner_jobs(request):
     if error:
         return error
     _ensure_gem_tables()
-    jobs = TonerGemUploadJob.objects.select_related("bid", "triggered_by").filter(
+    jobs = without_gem_cancelled(TonerGemUploadJob.objects.select_related("bid", "triggered_by"), "bid__bid_no").filter(
         status__in=["queued", "ready_for_fill", "filled"]
     )
     if user.role == "analyser":

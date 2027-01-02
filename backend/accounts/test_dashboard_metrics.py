@@ -17,8 +17,9 @@ class DashboardMetricsTests(SimpleTestCase):
 
     @patch("accounts.dashboard_metrics.GemBidAssignment.objects")
     def test_assignment_total_does_not_depend_on_role_visibility(self, manager):
-        rows = manager.all.return_value
+        rows = manager.filter.return_value
         self.assertIs(dashboard_assignments(), rows)
+        manager.filter.assert_called_with(opportunity__gem_cancelled_at__isnull=True)
         rows.filter.assert_not_called()
         for product in ("desktop", "aio", "workstation", "printer", "toner"):
             dashboard_assignments(product)
